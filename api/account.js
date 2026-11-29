@@ -13,8 +13,197 @@ const {
   configuredAdminUsername,
 } = require('../lib/secure-accounts');
 const { firebase, jsonError } = require('../lib/shop-common');
+const {
+  toMonthKeyVN,
+  toMonthLabel,
+  isValidMonthKey,
+  isActivatedOrder,
+  orderMonthKey,
+  buildOrderStats,
+} = require('../lib/monthly-orders');
 
 const SEVEN_DAYS_MS = 7 * 86400000;
+
+async function buildAdminCtvStats(db, rawMonthQuery, nowMs = Date.now()) {
+  const currentMonth = toMonthKeyVN(nowMs);
+  const rawMonth = String(rawMonthQuery || '').trim();
+  const selectedMonth = isValidMonthKey(rawMonth) ? rawMonth : currentMonth;
+  const selectedMonthLabel = toMonthLabel(selectedMonth);
+
+  const [usersSnap, authMapSnap, walletsSnap, ctvOrdersSnap] = await Promise.all([
+    db.ref('users').once('value'),
+    db.ref('auth_username_uids').once('value'),
+    db.ref('live_deposits_v1/accounts').once('value'),
+    db.ref('ctv_orders').once('value'),
+  ]);
+
+  const usersVal = usersSnap.val() || {};
+  const authMapVal = authMapSnap.val() || {};
+  const walletsVal = walletsSnap.val() || {};
+  const ctvOrdersVal = ctvOrdersSnap.val() || {};
+
+  const uidToUsername = new Map();
+  const usernameToUid = new Map();
+  const userRecordByUsername = new Map();
+  const walletByUid = new Map();
+  const walletByUsername = new Map();
+  const knownUsernames = new Set();
+
+  for (const [rawKey, u] of Object.entries(usersVal)) {
+    if (!u || typeof u !== 'object') continue;
+    const uname = String(u.username || rawKey || '').trim().toLowerCase();
+    if (!uname) continue;
+    knownUsernames.add(uname);
+    userRecordByUsername.set(uname, u);
+    const uid = typeof u.authUid === 'string' ? u.authUid.trim() : '';
+    if (uid) {
+      usernameToUid.set(uname, uid);
+      uidToUsername.set(uid, uname);
+    }
+  }
+
+  for (const [rawKey, val] of Object.entries(authMapVal)) {
+    const uname = String(rawKey || '').trim().toLowerCase();
+    const uid = typeof val === 'string' ? val.trim() : (typeof val?.uid === 'string' ? val.uid.trim() : '');
+    if (!uname) continue;
+    knownUsernames.add(uname);
+    if (uid) {
+      if (!usernameToUid.has(uname)) usernameToUid.set(uname, uid);
+      if (!uidToUsername.has(uid)) uidToUsername.set(uid, uname);
+    }
+  }
+
+  for (const [rawUid, w] of Object.entries(walletsVal)) {
+    if (!w || typeof w !== 'object') continue;
+    const uid = String(w.uid || rawUid || '').trim();
+    const uname = String(w.username || '').trim().toLowerCase();
+    if (uid) walletByUid.set(uid, w);
+    if (uname) {
+      knownUsernames.add(uname);
+      walletByUsername.set(uname, w);
+    }
+    if (uname && uid) {
+      if (!usernameToUid.has(uname)) usernameToUid.set(uname, uid);
+      if (!uidToUsername.has(uid)) uidToUsername.set(uid, uname);
+    }
+  }
+
+  const ordersByUsername = new Map();
+  for (const [rawUid, group] of Object.entries(ctvOrdersVal)) {
+    if (!group || typeof group !== 'object') continue;
+    const uid = String(rawUid || '').trim();
+    const groupOrders = Object.values(group).filter((o) => o && typeof o === 'object');
+    if (uid && !uidToUsername.has(uid)) {
+      for (const o of groupOrders) {
+        const fb = String(o.ctvUsername || '').trim().toLowerCase();
+        if (fb) {
+          uidToUsername.set(uid, fb);
+          if (!usernameToUid.has(fb)) usernameToUid.set(fb, uid);
+          break;
+        }
+      }
+    }
+    for (const o of groupOrders) {
+      const uname =
+        (uid && uidToUsername.get(uid)) ||
+        String(o.ctvUsername || '').trim().toLowerCase() ||
+        (uid ? `uid_${uid.slice(0, 16).toLowerCase()}` : 'unknown');
+      knownUsernames.add(uname);
+      if (uid && !usernameToUid.has(uname)) usernameToUid.set(uname, uid);
+      let arr = ordersByUsername.get(uname);
+      if (!arr) {
+        arr = [];
+        ordersByUsername.set(uname, arr);
+      }
+      arr.push(o);
+    }
+  }
+
+  const adminUsername = configuredAdminUsername();
+  const allMonthsSet = new Set([currentMonth, selectedMonth]);
+  const accounts = [];
+
+  for (const username of knownUsernames) {
+    const userRec = userRecordByUsername.get(username) || null;
+    const uid =
+      usernameToUid.get(username) ||
+      (typeof userRec?.authUid === 'string' ? userRec.authUid.trim() : '') ||
+      null;
+    const accOrders = ordersByUsername.get(username) || [];
+    const isAdminAcc = username === adminUsername || userRec?.role === 'Administrator';
+    if (isAdminAcc && accOrders.length === 0) continue;
+
+    const stats = buildOrderStats(accOrders, nowMs);
+    for (const m of stats.monthly) {
+      if (m.month) allMonthsSet.add(m.month);
+    }
+
+    const selectedBucket = stats.monthly.find((m) => m.month === selectedMonth) || {
+      count: 0,
+      amountVnd: 0,
+    };
+
+    let lastOrderAt = null;
+    for (const o of accOrders) {
+      if (!isActivatedOrder(o)) continue;
+      const ts = Number(o.createdAt);
+      if (Number.isFinite(ts) && ts > 0 && (lastOrderAt === null || ts > lastOrderAt)) {
+        lastOrderAt = ts;
+      }
+    }
+
+    const wallet = (uid && walletByUid.get(uid)) || walletByUsername.get(username) || null;
+    const balanceVnd =
+      Number.isSafeInteger(wallet?.availableVnd) && wallet.availableVnd >= 0
+        ? wallet.availableVnd
+        : Number.isSafeInteger(Number(userRec?.balance)) && Number(userRec.balance) >= 0
+          ? Number(userRec.balance)
+          : 0;
+
+    accounts.push({
+      username,
+      fullname: clean(userRec?.fullname || username, 90),
+      email: clean(userRec?.email || '', 200),
+      zalo: clean(userRec?.zalo || '', 30),
+      uid,
+      role: isAdminAcc ? 'Administrator' : 'Cộng Tác Viên',
+      balanceVnd,
+      monthCount: selectedBucket.count,
+      monthAmountVnd: selectedBucket.amountVnd,
+      totalCount: stats.totalCount,
+      totalAmountVnd: stats.totalAmountVnd,
+      lastOrderAt,
+      monthly: stats.monthly,
+    });
+  }
+
+  accounts.sort((a, b) => {
+    if (b.monthCount !== a.monthCount) return b.monthCount - a.monthCount;
+    if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+    return a.username.localeCompare(b.username);
+  });
+
+  const availableMonths = Array.from(allMonthsSet).sort((a, b) => b.localeCompare(a));
+  const summary = {
+    totalAccounts: accounts.length,
+    activeAccountsInMonth: accounts.filter((a) => a.monthCount > 0).length,
+    monthOrders: accounts.reduce((sum, a) => sum + a.monthCount, 0),
+    monthAmountVnd: accounts.reduce((sum, a) => sum + a.monthAmountVnd, 0),
+    totalOrders: accounts.reduce((sum, a) => sum + a.totalCount, 0),
+    totalAmountVnd: accounts.reduce((sum, a) => sum + a.totalAmountVnd, 0),
+  };
+
+  return {
+    ok: true,
+    selectedMonth,
+    selectedMonthLabel,
+    currentMonth,
+    currentMonthLabel: toMonthLabel(currentMonth),
+    availableMonths,
+    summary,
+    accounts,
+  };
+}
 
 function tokenHash(raw) {
   return crypto.createHash('sha256').update(String(raw || '')).digest('hex');
@@ -162,6 +351,12 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, logs });
     }
 
+    if (req.method === 'GET' && queryAction === 'admin_ctv_stats') {
+      const ctx = await identity(req, { adminOnly: true });
+      const payload = await buildAdminCtvStats(ctx.db, req.query?.month);
+      return res.status(200).json(payload);
+    }
+
     if (req.method === 'GET') {
       const ctx = await identity(req, { allowUnmapped: true });
       if (!ctx.isAdmin && ctx.token?.firebase?.sign_in_provider === 'google.com') {
@@ -172,14 +367,24 @@ module.exports = async function handler(req, res) {
       }
       const [walletSnap, ordersSnap, depositsSnap] = await Promise.all([
         ctx.db.ref(`live_deposits_v1/accounts/${ctx.uid}`).once('value'),
-        ctx.db.ref(`ctv_orders/${ctx.uid}`).limitToLast(50).once('value'),
+        ctx.db.ref(`ctv_orders/${ctx.uid}`).once('value'),
         ctx.db.ref(`ctv_deposits/${ctx.uid}`).limitToLast(30).once('value'),
       ]);
       const wallet = walletSnap.val() || {};
       const availableVnd = Number.isSafeInteger(wallet.availableVnd) ? wallet.availableVnd : (ctx.profile?.balance || 0);
       const totalDepositedVnd = Number.isSafeInteger(wallet.totalDepositedVnd) ? wallet.totalDepositedVnd : (ctx.profile?.totalDeposited || 0);
-      const orders = Object.values(ordersSnap.val() || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const deposits = Object.values(depositsSnap.val() || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const allOrders = Object.values(ordersSnap.val() || {}).filter((o) => o && typeof o === 'object');
+      const sortedAllOrders = allOrders
+        .map((o) => {
+          const mk = orderMonthKey(o);
+          return mk ? { ...o, monthKey: mk } : { ...o };
+        })
+        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+      const orderStats = buildOrderStats(sortedAllOrders);
+      const orders = sortedAllOrders.slice(0, 200);
+      const deposits = Object.values(depositsSnap.val() || {})
+        .filter((d) => d && typeof d === 'object')
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
       return res.status(200).json({
         ok: true,
@@ -189,7 +394,11 @@ module.exports = async function handler(req, res) {
           zalo: clean(ctx.record?.zalo || '', 30),
           balance: availableVnd,
           totalDeposited: totalDepositedVnd,
+          currentMonthOrders: orderStats.currentMonthCount,
+          currentMonthLabel: orderStats.currentMonthLabel,
+          totalActivatedOrders: orderStats.totalCount,
         },
+        orderStats,
         orders,
         deposits,
       });
@@ -508,3 +717,5 @@ module.exports = async function handler(req, res) {
     return jsonError(res, e);
   }
 };
+
+module.exports.buildAdminCtvStats = buildAdminCtvStats;
