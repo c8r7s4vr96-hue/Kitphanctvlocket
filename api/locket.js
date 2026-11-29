@@ -43,12 +43,28 @@ module.exports = async function handler(req, res) {
       if (!identifier) throw error('Vui lòng nhập username Locket.', 422);
       const resolved = await resolveLocketUsername(identifier);
       let check = null;
-      try {
-        check = await checkLocketUid(resolved?.username || identifier);
-      } catch {
-        check = null;
+      if (resolved && typeof resolved.active === 'boolean') {
+        check = {
+          avatarUrl: resolved.avatarUrl || '',
+          active: resolved.active,
+          expiresAt: resolved.expiresAt || null,
+          package: resolved.packageName || null,
+          packageName: resolved.packageName || null,
+          tier: resolved.packageName || null,
+          activationCode: resolved.activationCode || null,
+          installUrl: resolved.installUrl || null,
+        };
+      } else {
+        try {
+          check = await checkLocketUid(resolved?.username || identifier);
+        } catch {
+          check = null;
+        }
       }
-      return res.status(200).json({ ok: true, data: { ...resolved, check } });
+      return res.status(200).json({
+        ok: true,
+        data: { ...resolved, avatarUrl: resolved?.avatarUrl || check?.avatarUrl || '', check },
+      });
     }
 
     if (action === 'export') {
