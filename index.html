@@ -50,11 +50,20 @@
     .kp-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px}
     .kp-modal.open{display:flex}
     .kp-modal-card{width:100%;max-width:460px;background:#111114;border:1px solid #27272a;border-radius:20px;padding:22px;color:#fff;max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+    .kp-month-box{display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;margin:-4px 0 18px;padding:12px 16px;border-radius:14px;background:linear-gradient(135deg,rgba(255,176,0,.11),rgba(16,185,129,.08));border:1px solid rgba(255,176,0,.32)}
+    .kp-month-main{min-width:0;flex:1 1 260px}
+    .kp-month-primary{font-size:13px;font-weight:800;color:#f4f4f5;line-height:1.45;word-break:break-word}
+    .kp-month-sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px;font-size:11.5px;font-weight:700;color:#d4d4d8}
+    .kp-month-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.32);color:#6ee7b7;font-size:11px;font-weight:800}
+    .kp-month-link{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:8px 12px;border-radius:10px;background:#18181b;border:1px solid rgba(255,176,0,.38);color:#fbbf24;font-size:11.5px;font-weight:800;text-decoration:none;white-space:nowrap;transition:.15s;touch-action:manipulation}
+    .kp-month-link:hover{background:rgba(255,176,0,.15);border-color:#FFB000;color:#fde68a}
     @media(max-width:640px){
       #ctv-activate-section{padding:36px 12px!important}
       .kp-wrap{padding:16px;border-radius:18px}
       .kp-top-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
       .kp-top-actions .kp-btn{text-align:center;min-height:42px;display:flex;align-items:center;justify-content:center}
+      .kp-month-box{flex-direction:column;align-items:stretch;gap:8px;padding:11px 12px;margin:-4px 0 14px}
+      .kp-month-link{width:100%;min-height:38px}
       .kp-steps{gap:6px;margin-bottom:16px}
       .kp-step-pill{font-size:10px;padding:8px 4px}
       #kp-locket-lookup-btn,#kp-activate-btn{width:100%;min-height:48px}
@@ -76,6 +85,17 @@
         <a href="ctv.html" class="kp-btn kp-btn-dark" style="text-decoration:none;">Lịch sử &amp; Ví</a>
         <button type="button" id="kp-logout-btn" class="kp-btn kp-btn-dark" style="display:none">Đăng xuất</button>
       </div>
+    </div>
+
+    <div id="kp-ctv-month-box" class="kp-month-box">
+      <div class="kp-month-main">
+        <div id="kp-ctv-month-primary" class="kp-month-primary">Tài khoản <span id="kp-ctv-month-user" style="color:#fff;">@ctv</span> · Số đơn hàng tháng này (<span id="kp-ctv-month-label">--/----</span>): <b id="kp-ctv-month-count" style="color:#fbbf24;font-weight:900;">0 đơn</b></div>
+        <div class="kp-month-sub">
+          <span id="kp-ctv-total-orders" class="kp-month-pill">Tổng đã kích hoạt: <b id="kp-ctv-total-count">0 đơn</b></span>
+          <span style="color:#a1a1aa;">Cập nhật tự động theo tháng (giờ VN)</span>
+        </div>
+      </div>
+      <a id="kp-ctv-month-link" href="ctv.html" class="kp-month-link">Xem chi tiết theo tháng →</a>
     </div>
 
     <div class="kp-steps">
@@ -196,8 +216,114 @@
   });
   const auth = firebase.auth();
   const $ = (id) => document.getElementById(id);
-  let profile = null, pkgs = [], selectedPkg = null, regBusy = false, depPollTimer = null, lastKnownBal = null;
+  let profile = null, orderStats = null, pkgs = [], selectedPkg = null, regBusy = false, depPollTimer = null, lastKnownBal = null;
   let walletMeta = { accountNumber: '89123456789125', transferContent: 'KITPHANCTV', minDepositVnd: 50000, maxDepositVnd: 1000000 };
+
+  const vnMonthFmt = (() => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' });
+    } catch {
+      return null;
+    }
+  })();
+
+  function toMonthKeyVN(ts = Date.now()) {
+    const ms = Number(ts);
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    if (vnMonthFmt) {
+      const parts = vnMonthFmt.formatToParts(new Date(ms));
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      if (y && m) return `${y}-${m.padStart(2, '0')}`;
+    }
+    const d = new Date(ms + 7 * 3600000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function monthKeyToLabel(mk) {
+    if (typeof mk === 'string' && /^\d{4}-\d{2}$/.test(mk)) {
+      const [y, m] = mk.split('-');
+      return `${m}/${y}`;
+    }
+    return '';
+  }
+
+  function isActivatedOrder(o) {
+    return Boolean(o && typeof o === 'object' && (!o.status || o.status === 'delivered'));
+  }
+
+  function orderMonthKey(o) {
+    if (!o || typeof o !== 'object') return '';
+    if (typeof o.monthKey === 'string' && /^\d{4}-\d{2}$/.test(o.monthKey)) return o.monthKey;
+    return toMonthKeyVN(o.createdAt);
+  }
+
+  function resolveOrderStats(acc, nowMs = Date.now()) {
+    const fallbackMonth = toMonthKeyVN(nowMs);
+    const rawStats = acc?.orderStats && typeof acc.orderStats === 'object' ? acc.orderStats : null;
+    const orders = Array.isArray(acc?.orders) ? acc.orders : null;
+    const activatedOrders = orders ? orders.filter(isActivatedOrder) : null;
+
+    const currentMonth = (rawStats && typeof rawStats.currentMonth === 'string' && /^\d{4}-\d{2}$/.test(rawStats.currentMonth))
+      ? rawStats.currentMonth
+      : fallbackMonth;
+    const currentMonthLabel = (rawStats && typeof rawStats.currentMonthLabel === 'string' && rawStats.currentMonthLabel.trim())
+      || (typeof acc?.profile?.currentMonthLabel === 'string' && acc.profile.currentMonthLabel.trim())
+      || monthKeyToLabel(currentMonth);
+
+    let currentMonthCount = 0;
+    if (rawStats && rawStats.currentMonthCount != null && Number.isFinite(Number(rawStats.currentMonthCount))) {
+      currentMonthCount = Math.max(0, Math.trunc(Number(rawStats.currentMonthCount)));
+    } else if (activatedOrders) {
+      currentMonthCount = activatedOrders.filter((o) => orderMonthKey(o) === currentMonth).length;
+    } else if (Number.isFinite(Number(acc?.profile?.currentMonthOrders))) {
+      currentMonthCount = Math.max(0, Math.trunc(Number(acc.profile.currentMonthOrders)));
+    }
+
+    let totalCount = currentMonthCount;
+    if (rawStats && rawStats.totalCount != null && Number.isFinite(Number(rawStats.totalCount))) {
+      totalCount = Math.max(0, Math.trunc(Number(rawStats.totalCount)));
+    } else if (activatedOrders) {
+      totalCount = Math.max(activatedOrders.length, Math.trunc(Number(acc?.profile?.totalActivatedOrders) || 0));
+    } else if (Number.isFinite(Number(acc?.profile?.totalActivatedOrders))) {
+      totalCount = Math.max(currentMonthCount, Math.trunc(Number(acc.profile.totalActivatedOrders)));
+    }
+
+    return { currentMonth, currentMonthLabel, currentMonthCount, totalCount };
+  }
+
+  function renderCtvAccountBar() {
+    const metaEl = $('kp-ctv-bar-meta');
+    const monthBox = $('kp-ctv-month-box');
+    if (!profile || !profile.username) {
+      if (metaEl) metaEl.textContent = 'Chưa đăng nhập tài khoản CTV';
+      if (monthBox) monthBox.style.display = 'none';
+      $('kp-open-login-btn').style.display = 'inline-block';
+      $('kp-open-reg-btn').style.display = 'inline-block';
+      $('kp-open-deposit-btn').style.display = 'none';
+      $('kp-logout-btn').style.display = 'none';
+      return;
+    }
+    const bal = Number(profile.balance || 0);
+    const stats = orderStats || resolveOrderStats({ profile }, Date.now());
+    const mCount = Math.max(0, Math.trunc(Number(stats.currentMonthCount) || 0));
+    const tCount = Math.max(mCount, Math.trunc(Number(stats.totalCount) || 0));
+    const mLabel = stats.currentMonthLabel || monthKeyToLabel(toMonthKeyVN(Date.now()));
+
+    if (metaEl) {
+      metaEl.textContent = `@${profile.username} · Số dư: ${bal.toLocaleString('vi-VN')}đ · Đơn tháng này: ${mCount.toLocaleString('vi-VN')} đơn`;
+    }
+    if ($('kp-ctv-month-user')) $('kp-ctv-month-user').textContent = `@${profile.username}`;
+    if ($('kp-ctv-month-label')) $('kp-ctv-month-label').textContent = mLabel;
+    if ($('kp-ctv-month-count')) $('kp-ctv-month-count').textContent = `${mCount.toLocaleString('vi-VN')} đơn`;
+    if ($('kp-ctv-total-count')) $('kp-ctv-total-count').textContent = `${tCount.toLocaleString('vi-VN')} đơn`;
+    if (monthBox) monthBox.style.display = 'flex';
+
+    $('kp-open-login-btn').style.display = 'none';
+    $('kp-open-reg-btn').style.display = 'none';
+    $('kp-open-deposit-btn').style.display = 'inline-block';
+    $('kp-logout-btn').style.display = 'inline-block';
+  }
 
   function copyStr(text) {
     if (navigator.clipboard && window.isSecureContext) {
@@ -228,14 +354,22 @@
       const w = await api('/api/wallet');
       walletMeta = w;
       const bal = Number(w.availableVnd || 0);
-      if (lastKnownBal !== null && bal > lastKnownBal) {
-        const diff = bal - lastKnownBal;
+      const prevBal = lastKnownBal;
+      if (prevBal !== null && bal > prevBal) {
+        const diff = bal - prevBal;
         $('kp-m-msg').style.color = '#34d399';
         $('kp-m-msg').textContent = `Nạp tiền thành công! +${diff.toLocaleString('vi-VN')}đ đã được cộng vào ví.`;
       }
       lastKnownBal = bal;
       profile.balance = bal;
-      $('kp-ctv-bar-meta').textContent = `@${profile.username} · Số dư: ${bal.toLocaleString('vi-VN')}đ`;
+      if (prevBal !== null && bal < prevBal) {
+        const acc = await api('/api/account').catch(() => null);
+        if (acc && !acc.setupRequired && acc.profile) {
+          profile = acc.profile;
+          orderStats = resolveOrderStats(acc);
+        }
+      }
+      renderCtvAccountBar();
     } catch {}
   }
   window.kpCtvCloseModal = () => {
@@ -403,7 +537,23 @@
       $('kp-res-dns').textContent = r.locket?.dnsUrl || '';
       $('kp-res-open').href = r.locket?.dnsUrl || '#';
       $('kp-result-card').style.display = 'block';
-      await syncAccount();
+      if (orderStats) {
+        const nowKey = toMonthKeyVN(Date.now());
+        if (orderStats.currentMonth !== nowKey) {
+          orderStats = { currentMonth: nowKey, currentMonthLabel: monthKeyToLabel(nowKey), currentMonthCount: 1, totalCount: Number(orderStats.totalCount || 0) + 1 };
+        } else {
+          orderStats = { ...orderStats, currentMonthCount: Number(orderStats.currentMonthCount || 0) + 1, totalCount: Number(orderStats.totalCount || 0) + 1 };
+        }
+      } else {
+        const nowKey = toMonthKeyVN(Date.now());
+        orderStats = { currentMonth: nowKey, currentMonthLabel: monthKeyToLabel(nowKey), currentMonthCount: 1, totalCount: 1 };
+      }
+      if (profile && Number.isFinite(Number(r.price))) {
+        profile.balance = Math.max(0, Number(profile.balance || 0) - Number(r.price));
+        lastKnownBal = profile.balance;
+      }
+      renderCtvAccountBar();
+      await syncAccount().catch(() => {});
     } catch (e) {
       $('kp-activate-msg').textContent = e.message;
     } finally {
@@ -420,21 +570,24 @@
   async function syncAccount() {
     if (!auth.currentUser) {
       profile = null;
-      $('kp-ctv-bar-meta').textContent = 'Chưa đăng nhập tài khoản CTV';
-      $('kp-open-login-btn').style.display = 'inline-block';
-      $('kp-open-reg-btn').style.display = 'inline-block';
-      $('kp-open-deposit-btn').style.display = 'none';
-      $('kp-logout-btn').style.display = 'none';
+      orderStats = null;
+      lastKnownBal = null;
+      renderCtvAccountBar();
       return;
     }
     const acc = await api('/api/account');
-    if (acc.setupRequired) { profile = null; window.kpCtvOpenAuth('register'); return; }
+    if (acc.setupRequired) {
+      profile = null;
+      orderStats = null;
+      lastKnownBal = null;
+      renderCtvAccountBar();
+      window.kpCtvOpenAuth('register');
+      return;
+    }
     profile = acc.profile;
-    $('kp-ctv-bar-meta').textContent = `@${profile.username} · Số dư: ${Number(profile.balance || 0).toLocaleString('vi-VN')}đ`;
-    $('kp-open-login-btn').style.display = 'none';
-    $('kp-open-reg-btn').style.display = 'none';
-    $('kp-open-deposit-btn').style.display = 'inline-block';
-    $('kp-logout-btn').style.display = 'inline-block';
+    orderStats = resolveOrderStats(acc);
+    lastKnownBal = Number(profile?.balance || 0);
+    renderCtvAccountBar();
     walletMeta = await api('/api/wallet').catch(() => walletMeta);
   }
 
@@ -516,9 +669,9 @@
     $('kp-m-msg').style.color = '#34d399';
     $('kp-m-msg').textContent = 'Đã sao chép nội dung chuyển khoản!';
   });
-  $('kp-m-refresh-bal').addEventListener('click', async () => { await syncAccount(); $('kp-m-msg').style.color = '#34d399'; $('kp-m-msg').textContent = 'Đã cập nhật số dư!'; });
+  $('kp-m-refresh-bal').addEventListener('click', async () => { await syncAccount(); $('kp-m-msg').style.color = '#34d399'; $('kp-m-msg').textContent = 'Đã cập nhật số dư & đơn tháng này!'; });
   $('kp-logout-btn').addEventListener('click', () => auth.signOut());
-  auth.onAuthStateChanged(() => { if (!regBusy) void syncAccount(); });
+  auth.onAuthStateChanged(() => { if (!regBusy) syncAccount().catch(() => {}); });
   void loadPackages();
 })();
 </script>
