@@ -239,9 +239,12 @@
             <button id="lookup-btn" type="button" class="px-5 py-3 sm:py-2.5 rounded-xl bg-white text-black text-xs font-extrabold uppercase tracking-wider hover:bg-zinc-200 transition">Kiểm tra</button>
           </div>
           <p id="lookup-status" class="text-xs text-zinc-400"></p>
-          <div id="lookup-card" class="hidden p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center gap-3">
-            <img id="lookup-avatar" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-zinc-700 hidden">
-            <div class="min-w-0 flex-1 text-xs">
+          <div id="lookup-card" hidden style="display:none" class="hidden p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 items-center gap-3">
+            <div class="relative w-11 h-11 shrink-0">
+              <img id="lookup-avatar" alt="Avatar Locket" class="w-11 h-11 rounded-full object-cover border border-zinc-600 bg-zinc-900 hidden" hidden>
+              <div id="lookup-avatar-fallback" aria-hidden="true" class="w-11 h-11 rounded-full border border-zinc-700 bg-zinc-900 text-zinc-200 hidden items-center justify-center text-sm font-black uppercase select-none"></div>
+            </div>
+            <div class="min-w-0 flex-1 text-xs space-y-0.5">
               <div id="lookup-name" class="font-bold text-white truncate"></div>
               <div id="lookup-info" class="text-zinc-400 truncate"></div>
             </div>
@@ -253,6 +256,19 @@
           <div class="flex items-center justify-between">
             <label class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">2. Chọn gói Locket Gold CTV</label>
             <button id="reload-pkgs-btn" type="button" class="text-xs text-amber-400 hover:underline">Làm mới gói</button>
+          </div>
+          <div id="step2-account-card" hidden style="display:none" class="hidden p-3 rounded-xl bg-zinc-950/80 border border-zinc-800 items-center gap-3">
+            <div class="relative w-10 h-10 shrink-0">
+              <img id="step2-avatar" alt="Avatar Locket" class="w-10 h-10 rounded-full object-cover border border-zinc-600 bg-zinc-900 hidden" hidden>
+              <div id="step2-avatar-fallback" aria-hidden="true" class="w-10 h-10 rounded-full border border-zinc-700 bg-zinc-900 text-zinc-200 hidden items-center justify-center text-xs font-black uppercase select-none"></div>
+            </div>
+            <div class="min-w-0 flex-1 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="step2-name" class="font-bold text-white truncate"></span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">Đã xác minh</span>
+              </div>
+              <div id="step2-info" class="text-[11px] text-zinc-400 truncate mt-0.5"></div>
+            </div>
           </div>
           <div id="packages-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
           <p id="packages-status" class="text-xs text-zinc-400"></p>
@@ -1131,25 +1147,77 @@
 
   $('reload-pkgs-btn').addEventListener('click', loadPackages);
 
+  function setLocketElVisible(el, visible, displayMode) {
+    if (!el) return;
+    el.hidden = !visible;
+    el.classList.toggle('hidden', !visible);
+    if (displayMode === 'flex') el.classList.toggle('flex', visible);
+    el.style.display = visible ? (displayMode || '') : 'none';
+  }
+
+  function syncLocketAvatar(imgEl, fallbackEl, rawUrl, initial) {
+    if (fallbackEl) fallbackEl.textContent = initial;
+    if (!imgEl) return;
+    imgEl.onerror = null;
+    let safeUrl = null;
+    if (typeof rawUrl === 'string' && rawUrl.trim()) {
+      try {
+        const parsed = new URL(rawUrl.trim());
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') safeUrl = parsed.href;
+      } catch {}
+    }
+    if (safeUrl) {
+      setLocketElVisible(imgEl, true, 'block');
+      setLocketElVisible(fallbackEl, false, 'flex');
+      imgEl.onerror = () => {
+        setLocketElVisible(imgEl, false, 'block');
+        imgEl.removeAttribute('src');
+        setLocketElVisible(fallbackEl, true, 'flex');
+      };
+      imgEl.src = safeUrl;
+    } else {
+      imgEl.removeAttribute('src');
+      setLocketElVisible(imgEl, false, 'block');
+      setLocketElVisible(fallbackEl, true, 'flex');
+    }
+  }
+
+  function hideLookupCards() {
+    setLocketElVisible($('lookup-card'), false, 'flex');
+    setLocketElVisible($('step2-account-card'), false, 'flex');
+  }
+
+  $('locket-user-input').addEventListener('input', () => {
+    hideLookupCards();
+    $('lookup-status').textContent = '';
+  });
+
   $('lookup-btn').addEventListener('click', async () => {
     const id = $('locket-user-input').value.trim().replace(/^@/, '');
     if (!id) return toast('Nhập username Locket trước.', 'error');
     $('lookup-status').textContent = 'Đang tra cứu tài khoản Locket...';
-    $('lookup-card').classList.add('hidden');
+    hideLookupCards();
     try {
       const res = await apiFetch('/api/locket?action=lookup', { identifier: id });
       const d = res.data || {};
-      $('lookup-name').textContent = '@' + (d.username || id);
-      $('lookup-info').textContent = d.check?.active ? `Đang kích hoạt (${d.check.packageName || 'Gold'})` : 'Sẵn sàng nâng cấp Locket Gold';
-      if (d.avatarUrl && /^https?:\/\//i.test(d.avatarUrl)) {
-        $('lookup-avatar').src = d.avatarUrl;
-        $('lookup-avatar').classList.remove('hidden');
-      } else {
-        $('lookup-avatar').classList.add('hidden');
-      }
-      $('lookup-card').classList.remove('hidden');
+      const cleanName = String(d.username || id).replace(/^@/, '');
+      const statusText = d.check?.active ? `Đang kích hoạt (${d.check.packageName || 'Gold'})` : 'Sẵn sàng nâng cấp Locket Gold';
+      const initial = cleanName ? cleanName.charAt(0).toUpperCase() : '?';
+      const avatarRaw = d.avatarUrl || d.avatar || d.profile_picture_url || d.photoUrl || '';
+
+      $('lookup-name').textContent = '@' + cleanName;
+      $('lookup-info').textContent = statusText;
+      syncLocketAvatar($('lookup-avatar'), $('lookup-avatar-fallback'), avatarRaw, initial);
+      setLocketElVisible($('lookup-card'), true, 'flex');
+
+      $('step2-name').textContent = '@' + cleanName;
+      $('step2-info').textContent = statusText;
+      syncLocketAvatar($('step2-avatar'), $('step2-avatar-fallback'), avatarRaw, initial);
+      setLocketElVisible($('step2-account-card'), true, 'flex');
+
       $('lookup-status').textContent = '';
     } catch (err) {
+      hideLookupCards();
       $('lookup-status').textContent = err.message;
     }
   });
