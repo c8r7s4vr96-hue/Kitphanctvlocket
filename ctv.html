@@ -16,7 +16,7 @@
   <style>
     html { scroll-behavior: smooth; }
     body { font-family: 'Inter', system-ui, sans-serif; background: #09090b; color: #f4f4f5; -webkit-tap-highlight-color: transparent; }
-    button, a, input { touch-action: manipulation; }
+    button, a, input, select { touch-action: manipulation; }
     .glass-card {
       background: linear-gradient(160deg, rgba(24,24,27,.94), rgba(9,9,11,.96));
       border: 1px solid rgba(255,255,255,.09);
@@ -185,14 +185,39 @@
         <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Tổng tiền đã nạp</div>
         <div id="stat-deposited" class="text-lg sm:text-2xl font-black text-white mt-1">0 đ</div>
       </div>
-      <div class="glass-card rounded-2xl p-3.5 sm:p-4">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Đơn đã kích hoạt</div>
-        <div id="stat-orders" class="text-lg sm:text-2xl font-black text-white mt-1">0</div>
+      <div class="glass-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1 border border-amber-400/20">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-300">Đơn kích hoạt tháng này</div>
+          <span id="stat-orders-month-badge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-[10px] font-extrabold text-amber-300">--/----</span>
+        </div>
+        <div id="stat-orders" class="text-lg sm:text-2xl font-black text-emerald-400 mt-0.5">0 đơn</div>
+        <div id="stat-orders-sub" class="text-[11px] text-zinc-400 truncate">Tổng tích lũy: 0 đơn</div>
       </div>
       <div class="glass-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between">
         <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Hạn mức nạp CTV</div>
         <div class="text-xs sm:text-sm font-bold text-emerald-400 mt-1">50.000đ – 1.000.000đ</div>
       </div>
+    </div>
+
+    <!-- Account Monthly Orders Highlight Banner -->
+    <div id="account-monthly-banner" class="glass-card rounded-2xl px-4 sm:px-5 py-3.5 border border-amber-400/25 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <div class="flex items-start sm:items-center gap-3 min-w-0">
+        <div class="w-9 h-9 shrink-0 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center text-sm">
+          <i class="fa-solid fa-chart-column"></i>
+        </div>
+        <div class="min-w-0 space-y-0.5">
+          <div id="account-monthly-headline" class="text-xs sm:text-sm font-extrabold text-white break-words">
+            Tài khoản @ctv · Số đơn hàng tháng này: 0 đơn
+          </div>
+          <div id="account-monthly-sub" class="text-[11px] text-zinc-400">
+            Chi kích hoạt tháng này: 0đ · Tổng tích lũy: 0 đơn
+          </div>
+        </div>
+      </div>
+      <a href="#orders-history-section" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition">
+        <span>Xem thống kê từng tháng</span>
+        <i class="fa-solid fa-arrow-down text-[10px]"></i>
+      </a>
     </div>
 
     <!-- Main 2-column grid -->
@@ -303,6 +328,70 @@
       </section>
     </div>
 
+    <!-- Admin: Monthly CTV Order Statistics across all CTV accounts -->
+    <section id="admin-ctv-stats-section" class="hidden glass-card rounded-2xl p-4 sm:p-5 md:p-6 space-y-4 border border-amber-400/30">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-zinc-800 pb-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm sm:text-base font-black text-amber-400 uppercase tracking-wider">
+              <i class="fa-solid fa-chart-pie mr-1.5"></i>Thống kê đơn hàng theo tháng của các tài khoản CTV
+            </h3>
+            <span id="admin-stats-month-badge" class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[11px] font-extrabold text-amber-300">--/----</span>
+          </div>
+          <p class="text-xs text-zinc-400">Theo dõi số đơn kích hoạt và doanh số từng tháng của toàn bộ tài khoản CTV (múi giờ Việt Nam).</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
+          <select id="admin-stats-month-select" aria-label="Chọn tháng thống kê CTV" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold text-white focus:outline-none focus:border-amber-400">
+            <option value="">Tháng hiện tại</option>
+          </select>
+          <select id="admin-stats-filter-mode" aria-label="Lọc trạng thái đơn CTV" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-semibold text-zinc-200 focus:outline-none focus:border-amber-400">
+            <option value="all">Tất cả CTV</option>
+            <option value="active_month">Có đơn trong tháng</option>
+            <option value="active_any">Có tổng đơn &gt; 0</option>
+          </select>
+          <div class="relative flex-1 sm:w-56">
+            <i class="fa-solid fa-magnifying-glass text-zinc-500 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="admin-stats-search" type="search" placeholder="Tìm @username, tên, Zalo (vd: kitphan1011)..." class="w-full pl-8 pr-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-400">
+          </div>
+          <button id="refresh-admin-stats-btn" type="button" class="px-3.5 py-2 rounded-xl border border-zinc-700 bg-zinc-900 text-xs font-bold text-white hover:bg-zinc-800 transition shrink-0">
+            <i class="fa-solid fa-rotate mr-1"></i>Làm mới
+          </button>
+        </div>
+      </div>
+
+      <!-- Admin Monthly Summary KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-xl bg-zinc-950/90 border border-zinc-800 p-3 space-y-0.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Tổng tài khoản CTV</div>
+          <div id="admin-kpi-accounts" class="text-base sm:text-xl font-black text-white">0</div>
+          <div id="admin-kpi-accounts-sub" class="text-[11px] text-zinc-400">Có đơn tháng này: 0 CTV</div>
+        </div>
+        <div class="rounded-xl bg-zinc-950/90 border border-emerald-500/30 p-3 space-y-0.5">
+          <div id="admin-kpi-month-orders-label" class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Đơn kích hoạt tháng</div>
+          <div id="admin-kpi-month-orders" class="text-base sm:text-xl font-black text-emerald-400">0 đơn</div>
+          <div class="text-[11px] text-zinc-400">Tổng đơn của tất cả CTV</div>
+        </div>
+        <div class="rounded-xl bg-zinc-950/90 border border-amber-500/30 p-3 space-y-0.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Doanh số kích hoạt tháng</div>
+          <div id="admin-kpi-month-amount" class="text-base sm:text-xl font-black text-amber-400">0 đ</div>
+          <div class="text-[11px] text-zinc-400">Tổng giá trị gói kích hoạt</div>
+        </div>
+        <div class="rounded-xl bg-zinc-950/90 border border-zinc-800 p-3 space-y-0.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Tổng tích lũy toàn hệ thống</div>
+          <div id="admin-kpi-total-orders" class="text-base sm:text-xl font-black text-white">0 đơn</div>
+          <div id="admin-kpi-total-orders-sub" class="text-[11px] text-zinc-400">Tổng doanh số: 0 đ</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+        <span id="admin-ctv-stats-count-info">Đang tải dữ liệu thống kê CTV...</span>
+        <span>Sắp xếp theo số đơn trong tháng giảm dần</span>
+      </div>
+
+      <div id="admin-ctv-stats-list" class="space-y-2.5 max-h-[34rem] overflow-y-auto pr-0.5 text-xs text-zinc-300"></div>
+    </section>
+
     <!-- Admin: Approve CTV Registrations -->
     <section id="admin-requests-section" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-3 border border-amber-400/30">
       <div class="flex items-center justify-between gap-2">
@@ -320,13 +409,32 @@
 
     <!-- Orders & Deposits History -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <section class="glass-card rounded-2xl p-5 space-y-3">
-        <h3 class="text-sm font-black text-white uppercase tracking-wider">Lịch sử kích hoạt Locket CTV</h3>
-        <div id="orders-list" class="space-y-2 max-h-80 overflow-y-auto text-xs text-zinc-300"></div>
+      <section id="orders-history-section" class="glass-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <h3 class="text-sm font-black text-white uppercase tracking-wider">Lịch sử kích hoạt Locket CTV</h3>
+          <select id="orders-month-filter" aria-label="Lọc đơn hàng theo tháng" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold text-amber-300 focus:outline-none focus:border-amber-400">
+            <option value="all">Tất cả các tháng</option>
+          </select>
+        </div>
+
+        <!-- Per-Month Account Summary Bar -->
+        <div id="orders-month-summary" class="rounded-xl bg-zinc-950 border border-emerald-500/30 px-3.5 py-2.5 space-y-1">
+          <div id="orders-month-summary-title" class="text-xs sm:text-sm font-extrabold text-emerald-300">
+            Số đơn hàng tháng này: 0 đơn
+          </div>
+          <div id="orders-month-summary-sub" class="text-[11px] text-zinc-400">
+            Tổng chi kích hoạt trong tháng: 0 đ
+          </div>
+        </div>
+
+        <!-- Horizontal / Wrapping Recent Months Chips -->
+        <div id="orders-monthly-chips" class="flex flex-wrap gap-1.5"></div>
+
+        <div id="orders-list" class="space-y-2 max-h-96 overflow-y-auto text-xs text-zinc-300"></div>
       </section>
-      <section class="glass-card rounded-2xl p-5 space-y-3">
+      <section class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
         <h3 class="text-sm font-black text-white uppercase tracking-wider">Lịch sử nạp tiền SePay</h3>
-        <div id="deposits-list" class="space-y-2 max-h-80 overflow-y-auto text-xs text-zinc-300"></div>
+        <div id="deposits-list" class="space-y-2 max-h-96 overflow-y-auto text-xs text-zinc-300"></div>
       </section>
     </div>
   </div>
@@ -351,12 +459,178 @@
   const portalView = $('portal-view');
 
   let currentProfile = null;
+  let currentOrders = [];
+  let currentOrderStats = null;
+  let selectedOrdersMonth = null;
+  let adminStatsData = null;
+  let adminStatsMonth = '';
+  const expandedAdminUsers = new Set();
   let packages = [];
   let selectedPkg = null;
   let registering = false;
   let walletPollTimer = null;
   let lastKnownBalance = null;
   let walletMeta = { accountNumber: '89123456789125', transferContent: 'KITPHANCTV', minDepositVnd: 50000, maxDepositVnd: 1000000 };
+
+  const vnMonthFmt = (() => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' });
+    } catch {
+      return null;
+    }
+  })();
+
+  const vnDateTimeFmt = (() => {
+    try {
+      return new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    } catch {
+      return null;
+    }
+  })();
+
+  function toMonthKeyVN(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (vnMonthFmt) {
+      const parts = vnMonthFmt.formatToParts(new Date(n));
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      if (y && m) return `${y}-${m}`;
+    }
+    const d = new Date(n + 7 * 3600000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function monthKeyToLabel(ym) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(ym || '').trim());
+    return m ? `${m[2]}/${m[1]}` : String(ym || '');
+  }
+
+  function formatDateTimeVN(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (vnDateTimeFmt) {
+      const parts = vnDateTimeFmt.formatToParts(new Date(n));
+      const get = (t) => parts.find((p) => p.type === t)?.value || '';
+      const day = get('day');
+      const month = get('month');
+      const year = get('year');
+      const rawHour = get('hour');
+      const hour = rawHour === '24' ? '00' : rawHour;
+      const minute = get('minute');
+      if (day && month && year) {
+        return `${day}/${month}/${year} ${hour}:${minute}`;
+      }
+    }
+    const d = new Date(n + 7 * 3600000);
+    const pad = (v) => String(v).padStart(2, '0');
+    return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  }
+
+  function isActivatedOrder(o) {
+    return Boolean(o && typeof o === 'object' && (!o.status || o.status === 'delivered'));
+  }
+
+  function getOrderMonthKey(o) {
+    if (!o || typeof o !== 'object') return '';
+    if (typeof o.monthKey === 'string' && /^\d{4}-\d{2}$/.test(o.monthKey)) return o.monthKey;
+    return toMonthKeyVN(o.createdAt);
+  }
+
+  function computeOrderStatsFallback(orders, nowMs = Date.now()) {
+    const currentMonth = toMonthKeyVN(nowMs);
+    const currentMonthLabel = monthKeyToLabel(currentMonth);
+    const buckets = new Map();
+    if (currentMonth) {
+      buckets.set(currentMonth, {
+        month: currentMonth,
+        label: currentMonthLabel,
+        count: 0,
+        amountVnd: 0,
+      });
+    }
+
+    let totalCount = 0;
+    let totalAmountVnd = 0;
+    const list = Array.isArray(orders) ? orders : [];
+
+    for (const o of list) {
+      if (!isActivatedOrder(o)) continue;
+      const rawPrice = Number(o.price || 0);
+      const price = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 0;
+      totalCount += 1;
+      totalAmountVnd += price;
+      const mk = getOrderMonthKey(o);
+      if (!mk) continue;
+      let b = buckets.get(mk);
+      if (!b) {
+        b = { month: mk, label: monthKeyToLabel(mk), count: 0, amountVnd: 0 };
+        buckets.set(mk, b);
+      }
+      b.count += 1;
+      b.amountVnd += price;
+    }
+
+    const monthly = Array.from(buckets.values()).sort((a, b) => b.month.localeCompare(a.month));
+    const cur = buckets.get(currentMonth) || { count: 0, amountVnd: 0 };
+
+    return {
+      currentMonth,
+      currentMonthLabel,
+      currentMonthCount: cur.count,
+      currentMonthAmountVnd: cur.amountVnd,
+      totalCount,
+      totalAmountVnd,
+      monthly,
+    };
+  }
+
+  function resolveOrderStats(acc) {
+    const raw = acc && typeof acc === 'object' ? acc.orderStats : null;
+    if (!raw || typeof raw !== 'object' || !/^\d{4}-\d{2}$/.test(String(raw.currentMonth || '')) || !Array.isArray(raw.monthly)) {
+      return computeOrderStatsFallback(acc?.orders || []);
+    }
+    const currentMonth = String(raw.currentMonth);
+    const currentMonthLabel = raw.currentMonthLabel || monthKeyToLabel(currentMonth);
+    const map = new Map();
+    for (const item of raw.monthly) {
+      if (!item || !/^\d{4}-\d{2}$/.test(String(item.month || ''))) continue;
+      const mk = String(item.month);
+      map.set(mk, {
+        month: mk,
+        label: item.label || monthKeyToLabel(mk),
+        count: Number(item.count || 0),
+        amountVnd: Number(item.amountVnd || 0),
+      });
+    }
+    if (!map.has(currentMonth)) {
+      map.set(currentMonth, {
+        month: currentMonth,
+        label: currentMonthLabel,
+        count: Number(raw.currentMonthCount || 0),
+        amountVnd: Number(raw.currentMonthAmountVnd || 0),
+      });
+    }
+    const monthly = Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month));
+    const cur = map.get(currentMonth);
+    return {
+      currentMonth,
+      currentMonthLabel,
+      currentMonthCount: Number(raw.currentMonthCount ?? cur?.count ?? 0),
+      currentMonthAmountVnd: Number(raw.currentMonthAmountVnd ?? cur?.amountVnd ?? 0),
+      totalCount: Number(raw.totalCount ?? 0),
+      totalAmountVnd: Number(raw.totalAmountVnd ?? 0),
+      monthly,
+    };
+  }
 
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
@@ -581,35 +855,198 @@
     toast('Đã sao chép nội dung chuyển khoản!', 'success');
   });
 
-  function renderOrders(list) {
+  function renderOrders(list, monthFilter = 'all') {
     const box = $('orders-list');
     box.textContent = '';
     if (!list.length) {
-      box.textContent = 'Chưa có đơn kích hoạt nào.';
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'p-4 rounded-xl bg-zinc-950/70 border border-zinc-800/80 text-center space-y-2';
+      const msg = document.createElement('div');
+      msg.className = 'text-zinc-400';
+      msg.textContent = monthFilter && monthFilter !== 'all'
+        ? `Chưa có đơn kích hoạt nào trong tháng ${monthKeyToLabel(monthFilter)}.`
+        : 'Chưa có đơn kích hoạt nào.';
+      emptyBox.appendChild(msg);
+      if (monthFilter && monthFilter !== 'all' && currentOrders.length > 0) {
+        const showAllBtn = document.createElement('button');
+        showAllBtn.type = 'button';
+        showAllBtn.className = 'px-3 py-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 text-amber-300 font-bold text-[11px] hover:bg-amber-500/20 transition';
+        showAllBtn.textContent = `Xem tất cả các tháng (${currentOrderStats?.totalCount ?? currentOrders.length} đơn)`;
+        showAllBtn.addEventListener('click', () => {
+          selectedOrdersMonth = 'all';
+          renderAccountOrderSection();
+        });
+        emptyBox.appendChild(showAllBtn);
+      }
+      box.appendChild(emptyBox);
       return;
     }
+
     list.forEach((o) => {
       const row = document.createElement('div');
-      row.className = 'p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1';
+      row.className = 'p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1.5';
+
       const top = document.createElement('div');
-      top.className = 'flex justify-between font-bold text-white';
-      top.textContent = `@${o.locket?.username || ''} · ${o.productName || ''}`;
+      top.className = 'flex flex-wrap items-center justify-between gap-2';
+
+      const topLeft = document.createElement('div');
+      topLeft.className = 'font-bold text-white min-w-0 break-all';
+      topLeft.textContent = `@${o.locket?.username || '—'} · ${o.productName || 'Locket Gold'}`;
+
+      const topTime = document.createElement('span');
+      topTime.className = 'text-[11px] font-medium text-zinc-400 shrink-0';
+      const formattedTime = formatDateTimeVN(o.createdAt);
+      topTime.textContent = formattedTime || (o.monthKey ? monthKeyToLabel(o.monthKey) : '—');
+      top.append(topLeft, topTime);
+
       const sub = document.createElement('div');
-      sub.className = 'text-zinc-400 flex flex-wrap justify-between gap-2';
-      sub.textContent = `${Number(o.price || 0).toLocaleString('vi-VN')}đ · Mã: ${o.locket?.activationCode || '—'}`;
+      sub.className = 'text-zinc-400 flex flex-wrap items-center justify-between gap-2';
+
+      const subLeft = document.createElement('span');
+      subLeft.textContent = `${Number(o.price || 0).toLocaleString('vi-VN')}đ · Mã: ${o.locket?.activationCode || '—'}`;
+
+      const statusBadge = document.createElement('span');
+      const active = isActivatedOrder(o);
+      statusBadge.className = active
+        ? 'px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300'
+        : 'px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] font-semibold text-zinc-400';
+      statusBadge.textContent = active ? 'Đã kích hoạt' : String(o.status || 'Khác');
+      sub.append(subLeft, statusBadge);
+
       row.append(top, sub);
-      if (o.locket?.dnsUrl) {
+
+      if (o.locket?.dnsUrl && /^https?:\/\//i.test(String(o.locket.dnsUrl))) {
+        const dnsWrap = document.createElement('div');
+        dnsWrap.className = 'flex items-center justify-between gap-2 pt-0.5';
         const a = document.createElement('a');
         a.href = o.locket.dnsUrl;
         a.target = '_blank';
         a.rel = 'noopener';
-        a.className = 'text-amber-400 hover:underline block truncate';
+        a.className = 'text-amber-400 hover:underline block truncate flex-1';
         a.textContent = o.locket.dnsUrl;
-        row.appendChild(a);
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'shrink-0 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300 hover:border-amber-400/50';
+        copyBtn.textContent = 'Copy DNS';
+        copyBtn.addEventListener('click', async () => {
+          await copyText(o.locket.dnsUrl);
+          toast('Đã sao chép link DNS!', 'success');
+        });
+        dnsWrap.append(a, copyBtn);
+        row.appendChild(dnsWrap);
       }
       box.appendChild(row);
     });
   }
+
+  function renderAccountOrderSection() {
+    const stats = currentOrderStats || computeOrderStatsFallback(currentOrders);
+    const uname = currentProfile?.username || 'ctv';
+
+    // 1. Update KPI Card #stat-orders
+    $('stat-orders-month-badge').textContent = stats.currentMonthLabel || '--/----';
+    $('stat-orders').textContent = `${Number(stats.currentMonthCount || 0).toLocaleString('vi-VN')} đơn`;
+    $('stat-orders-sub').textContent = `Tổng tích lũy: ${Number(stats.totalCount || 0).toLocaleString('vi-VN')} đơn · ${Number(stats.currentMonthAmountVnd || 0).toLocaleString('vi-VN')}đ`;
+
+    // 2. Update Prominent Account Monthly Highlight Banner
+    const headline = $('account-monthly-headline');
+    headline.textContent = '';
+    const uSpan = document.createElement('span');
+    uSpan.className = 'text-amber-300';
+    uSpan.textContent = `@${uname}`;
+    const cSpan = document.createElement('span');
+    cSpan.className = 'text-emerald-400';
+    cSpan.textContent = `${Number(stats.currentMonthCount || 0).toLocaleString('vi-VN')} đơn`;
+    headline.append(
+      document.createTextNode('Tài khoản '),
+      uSpan,
+      document.createTextNode(` · Số đơn hàng tháng này (${stats.currentMonthLabel}): `),
+      cSpan
+    );
+    $('account-monthly-sub').textContent = `Chi kích hoạt tháng ${stats.currentMonthLabel}: ${Number(stats.currentMonthAmountVnd || 0).toLocaleString('vi-VN')}đ · Tổng tích lũy: ${Number(stats.totalCount || 0).toLocaleString('vi-VN')} đơn (${Number(stats.totalAmountVnd || 0).toLocaleString('vi-VN')}đ)`;
+
+    // 3. Determine active month filter
+    const monthlyList = Array.isArray(stats.monthly) ? stats.monthly : [];
+    const monthSet = new Set(monthlyList.map((m) => m.month));
+    if (!selectedOrdersMonth || (selectedOrdersMonth !== 'all' && !monthSet.has(selectedOrdersMonth))) {
+      selectedOrdersMonth = stats.currentMonth || 'all';
+    }
+
+    // 4. Populate <select id="orders-month-filter">
+    const filterSel = $('orders-month-filter');
+    filterSel.textContent = '';
+    monthlyList.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.month;
+      opt.textContent = m.month === stats.currentMonth
+        ? `Tháng này (${m.label}) — ${m.count} đơn`
+        : `Tháng ${m.label} — ${m.count} đơn`;
+      filterSel.appendChild(opt);
+    });
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = `Tất cả các tháng (${stats.totalCount} đơn)`;
+    filterSel.appendChild(allOpt);
+    filterSel.value = selectedOrdersMonth;
+
+    // 5. Render horizontal recent months summary chips
+    const chipsBox = $('orders-monthly-chips');
+    chipsBox.textContent = '';
+    monthlyList.slice(0, 8).forEach((m) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      const isSelected = selectedOrdersMonth === m.month;
+      chip.className = isSelected
+        ? 'px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-500/15 text-[11px] font-extrabold text-amber-300 transition'
+        : 'px-2.5 py-1 rounded-lg border border-zinc-800 bg-zinc-950 text-[11px] font-semibold text-zinc-300 hover:border-zinc-700 transition';
+      chip.textContent = `Tháng ${m.label}: ${m.count} đơn`;
+      chip.addEventListener('click', () => {
+        selectedOrdersMonth = m.month;
+        renderAccountOrderSection();
+      });
+      chipsBox.appendChild(chip);
+    });
+    const allChip = document.createElement('button');
+    allChip.type = 'button';
+    allChip.className = selectedOrdersMonth === 'all'
+      ? 'px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-500/15 text-[11px] font-extrabold text-amber-300 transition'
+      : 'px-2.5 py-1 rounded-lg border border-zinc-800 bg-zinc-950 text-[11px] font-semibold text-zinc-300 hover:border-zinc-700 transition';
+    allChip.textContent = `Tất cả: ${stats.totalCount} đơn`;
+    allChip.addEventListener('click', () => {
+      selectedOrdersMonth = 'all';
+      renderAccountOrderSection();
+    });
+    chipsBox.appendChild(allChip);
+
+    // 6. Update Per-Month Summary Bar
+    const sumTitle = $('orders-month-summary-title');
+    const sumSub = $('orders-month-summary-sub');
+    if (selectedOrdersMonth === 'all') {
+      sumTitle.textContent = `Tài khoản @${uname} — Tổng số đơn đã kích hoạt: ${Number(stats.totalCount || 0).toLocaleString('vi-VN')} đơn`;
+      const truncNote = currentOrders.length < Number(stats.totalCount || 0)
+        ? ` · Đang hiển thị ${currentOrders.length} đơn gần nhất`
+        : '';
+      sumSub.textContent = `Tổng chi kích hoạt tích lũy: ${Number(stats.totalAmountVnd || 0).toLocaleString('vi-VN')}đ${truncNote}`;
+    } else {
+      const mEntry = monthlyList.find((m) => m.month === selectedOrdersMonth);
+      const label = mEntry?.label || monthKeyToLabel(selectedOrdersMonth);
+      const cnt = Number(mEntry?.count || 0);
+      const amt = Number(mEntry?.amountVnd || 0);
+      sumTitle.textContent = `Tài khoản @${uname} — Số đơn hàng tháng ${label}: ${cnt.toLocaleString('vi-VN')} đơn`;
+      sumSub.textContent = `Tổng chi kích hoạt trong tháng ${label}: ${amt.toLocaleString('vi-VN')}đ · Tổng tích lũy: ${Number(stats.totalCount || 0).toLocaleString('vi-VN')} đơn`;
+    }
+
+    // 7. Filter and render #orders-list
+    const filteredOrders = selectedOrdersMonth === 'all'
+      ? currentOrders
+      : currentOrders.filter((o) => getOrderMonthKey(o) === selectedOrdersMonth);
+    renderOrders(filteredOrders, selectedOrdersMonth);
+  }
+
+  $('orders-month-filter').addEventListener('change', (e) => {
+    selectedOrdersMonth = e.target.value || 'all';
+    renderAccountOrderSection();
+  });
 
   function renderDeposits(list) {
     const box = $('deposits-list');
@@ -620,9 +1057,9 @@
     }
     list.forEach((d) => {
       const row = document.createElement('div');
-      row.className = 'p-3 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center';
+      row.className = 'p-3 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center gap-2';
       const left = document.createElement('div');
-      left.innerHTML = '';
+      left.className = 'min-w-0';
       const t = document.createElement('div');
       t.className = 'font-bold text-emerald-400';
       const baseAmt = Number(d.amount || 0);
@@ -631,11 +1068,12 @@
         ? `+${credited.toLocaleString('vi-VN')}đ (nạp ${baseAmt.toLocaleString('vi-VN')}đ + ${d.bonusPercent}%)`
         : `+${baseAmt.toLocaleString('vi-VN')}đ`;
       const s = document.createElement('div');
-      s.className = 'text-zinc-400';
-      s.textContent = d.content || 'SePay MB Bank';
+      s.className = 'text-zinc-400 truncate';
+      const depTime = formatDateTimeVN(d.createdAt);
+      s.textContent = `${d.content || 'SePay MB Bank'}${depTime ? ' · ' + depTime : ''}`;
       left.append(t, s);
       const st = document.createElement('span');
-      st.className = 'text-[11px] text-zinc-400';
+      st.className = 'text-[11px] text-zinc-400 shrink-0';
       st.textContent = d.status || 'Thành công';
       row.append(left, st);
       box.appendChild(row);
@@ -736,7 +1174,7 @@
       $('activate-status').textContent = '';
       $('result-meta').textContent = `@${res.locket?.username || username} · Mã: ${res.locket?.activationCode || '—'} · HSD: ${res.locket?.expiresAt ? new Date(res.locket.expiresAt).toLocaleDateString('vi-VN') : 'Theo gói'}`;
       $('result-dns').textContent = res.locket?.dnsUrl || '';
-      $('result-open-dns').href = res.locket?.dnsUrl || '#';
+      $('result-open-dns').href = /^https?:\/\//i.test(String(res.locket?.dnsUrl || '')) ? res.locket.dnsUrl : '#';
       $('result-box').classList.remove('hidden');
       toast('Kích hoạt Locket Gold thành công!', 'success');
       await loadPortal();
@@ -798,7 +1236,14 @@
       stopWalletPolling();
       return;
     }
+    const prevUsername = currentProfile?.username || null;
     currentProfile = acc.profile;
+    if (prevUsername && prevUsername !== currentProfile?.username) {
+      selectedOrdersMonth = null;
+    }
+    currentOrders = Array.isArray(acc.orders) ? acc.orders : [];
+    currentOrderStats = resolveOrderStats(acc);
+
     authView.classList.add('hidden');
     setupView.classList.add('hidden');
     portalView.classList.remove('hidden');
@@ -812,15 +1257,17 @@
     $('ctv-user-meta').textContent = `@${currentProfile.username} · ${currentProfile.fullname}${currentProfile.zalo ? ' · Zalo ' + currentProfile.zalo : ''}`;
     $('stat-balance').textContent = `${bal.toLocaleString('vi-VN')} đ`;
     $('stat-deposited').textContent = `${Number(currentProfile.totalDeposited || 0).toLocaleString('vi-VN')} đ`;
-    $('stat-orders').textContent = String((acc.orders || []).length);
 
-    renderOrders(acc.orders || []);
+    renderAccountOrderSection();
     renderDeposits(acc.deposits || []);
 
     if (currentProfile.isMainAdmin) {
+      $('admin-ctv-stats-section').classList.remove('hidden');
       $('admin-requests-section').classList.remove('hidden');
+      void loadAdminCtvStats(adminStatsMonth);
       void loadAdminRequests();
     } else {
+      $('admin-ctv-stats-section').classList.add('hidden');
       $('admin-requests-section').classList.add('hidden');
     }
 
@@ -832,6 +1279,272 @@
     startWalletPolling();
     if (!packages.length) void loadPackages();
   }
+
+  function renderAdminCtvStats() {
+    const listBox = $('admin-ctv-stats-list');
+    const infoEl = $('admin-ctv-stats-count-info');
+    if (!adminStatsData) return;
+
+    const accounts = Array.isArray(adminStatsData.accounts) ? adminStatsData.accounts : [];
+    const selMonth = adminStatsData.selectedMonth || adminStatsMonth || toMonthKeyVN(Date.now());
+    const selLabel = adminStatsData.selectedMonthLabel || monthKeyToLabel(selMonth);
+    const curMonth = adminStatsData.currentMonth || toMonthKeyVN(Date.now());
+
+    const query = ($('admin-stats-search').value || '').trim().toLowerCase().replace(/^@/, '');
+    const mode = $('admin-stats-filter-mode').value || 'all';
+
+    const filtered = accounts.filter((a) => {
+      if (!a || typeof a !== 'object') return false;
+      if (mode === 'active_month' && Number(a.monthCount || 0) <= 0) return false;
+      if (mode === 'active_any' && Number(a.totalCount || 0) <= 0) return false;
+      if (!query) return true;
+      const hay = `${a.username || ''} ${a.fullname || ''} ${a.zalo || ''} ${a.email || ''}`.toLowerCase();
+      return hay.includes(query);
+    });
+
+    infoEl.textContent = `Hiển thị ${filtered.length} / ${accounts.length} tài khoản CTV · Tháng đang xem: ${selLabel}`;
+    listBox.textContent = '';
+
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-center text-zinc-400';
+      empty.textContent = accounts.length
+        ? 'Không tìm thấy tài khoản CTV nào khớp từ khóa hoặc bộ lọc.'
+        : 'Chưa có dữ liệu tài khoản CTV nào.';
+      listBox.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach((a) => {
+      const monthCount = Number(a.monthCount || 0);
+      const monthAmountVnd = Number(a.monthAmountVnd || 0);
+      const totalCount = Number(a.totalCount || 0);
+      const totalAmountVnd = Number(a.totalAmountVnd || 0);
+      const balanceVnd = Number(a.balanceVnd ?? a.balance ?? 0);
+      const uname = String(a.username || '—');
+
+      const card = document.createElement('div');
+      card.className = monthCount > 0
+        ? 'p-3.5 rounded-xl bg-zinc-950 border border-emerald-500/30 space-y-2.5'
+        : 'p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2.5';
+
+      const mainRow = document.createElement('div');
+      mainRow.className = 'flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5';
+
+      const identityBox = document.createElement('div');
+      identityBox.className = 'min-w-0 space-y-1';
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'flex flex-wrap items-center gap-1.5';
+      const uBadge = document.createElement('span');
+      uBadge.className = 'text-sm font-black text-white';
+      uBadge.textContent = `@${uname}`;
+      nameRow.appendChild(uBadge);
+
+      if (a.fullname && a.fullname !== uname) {
+        const fn = document.createElement('span');
+        fn.className = 'text-xs font-semibold text-zinc-300';
+        fn.textContent = `· ${a.fullname}`;
+        nameRow.appendChild(fn);
+      }
+
+      if (a.role === 'Administrator' || a.isMainAdmin) {
+        const rTag = document.createElement('span');
+        rTag.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/30 text-[10px] font-bold text-amber-300';
+        rTag.textContent = 'Admin';
+        nameRow.appendChild(rTag);
+      }
+
+      const contactRow = document.createElement('div');
+      contactRow.className = 'text-[11px] text-zinc-400 flex flex-wrap gap-x-3 gap-y-0.5 break-all';
+      const zaloSpan = document.createElement('span');
+      zaloSpan.textContent = `Zalo: ${a.zalo || '—'}`;
+      const emailSpan = document.createElement('span');
+      emailSpan.textContent = `Email: ${a.email || '—'}`;
+      const lastSpan = document.createElement('span');
+      const lastStr = formatDateTimeVN(a.lastOrderAt);
+      lastSpan.textContent = `Đơn gần nhất: ${lastStr || 'Chưa có'}`;
+      contactRow.append(zaloSpan, emailSpan, lastSpan);
+
+      identityBox.append(nameRow, contactRow);
+
+      const statsRow = document.createElement('div');
+      statsRow.className = 'flex flex-wrap items-center gap-2 shrink-0';
+
+      const monthOrderBadge = document.createElement('span');
+      monthOrderBadge.className = monthCount > 0
+        ? 'px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-xs font-extrabold text-emerald-300'
+        : 'px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-400';
+      monthOrderBadge.textContent = `Số đơn tháng ${selLabel}: ${monthCount.toLocaleString('vi-VN')} đơn`;
+
+      const monthRevBadge = document.createElement('span');
+      monthRevBadge.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/25 text-[11px] font-bold text-amber-300';
+      monthRevBadge.textContent = `Doanh số tháng: ${monthAmountVnd.toLocaleString('vi-VN')}đ`;
+
+      const totalOrderBadge = document.createElement('span');
+      totalOrderBadge.className = 'px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-zinc-200';
+      totalOrderBadge.textContent = `Tổng đơn: ${totalCount.toLocaleString('vi-VN')} đơn (${totalAmountVnd.toLocaleString('vi-VN')}đ)`;
+
+      const walletBadge = document.createElement('span');
+      walletBadge.className = 'px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-amber-400';
+      walletBadge.textContent = `Số dư ví: ${balanceVnd.toLocaleString('vi-VN')}đ`;
+
+      statsRow.append(monthOrderBadge, monthRevBadge, totalOrderBadge, walletBadge);
+      mainRow.append(identityBox, statsRow);
+      card.appendChild(mainRow);
+
+      const monthlyItems = Array.isArray(a.monthly)
+        ? a.monthly.filter((m) => m && /^\d{4}-\d{2}$/.test(String(m.month || '')))
+        : [];
+      if (monthlyItems.length > 0) {
+        const chipsWrap = document.createElement('div');
+        chipsWrap.className = 'pt-2 border-t border-zinc-800/80 flex flex-wrap items-center gap-1.5';
+
+        const chipsLabel = document.createElement('span');
+        chipsLabel.className = 'text-[10px] font-bold uppercase tracking-wider text-zinc-500 mr-1';
+        chipsLabel.textContent = 'Theo tháng:';
+        chipsWrap.appendChild(chipsLabel);
+
+        const isExpanded = expandedAdminUsers.has(uname);
+        const visibleMonths = isExpanded ? monthlyItems : monthlyItems.slice(0, 5);
+
+        visibleMonths.forEach((m) => {
+          const mk = String(m.month);
+          const mLabel = m.label || monthKeyToLabel(mk);
+          const mCnt = Number(m.count || 0);
+          const mAmt = Number(m.amountVnd || 0);
+          const isSel = mk === selMonth;
+
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.title = `Xem thống kê tháng ${mLabel}`;
+          chip.className = isSel
+            ? 'px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-[11px] font-bold text-amber-300'
+            : mCnt > 0
+              ? 'px-2 py-0.5 rounded-md border border-zinc-800 bg-zinc-900 text-[11px] font-medium text-zinc-200 hover:border-zinc-700'
+              : 'px-2 py-0.5 rounded-md border border-zinc-800/70 bg-zinc-900/50 text-[11px] text-zinc-500 hover:border-zinc-700';
+          chip.textContent = `${mk === curMonth ? 'T.' + mLabel + ' (nay)' : 'T.' + mLabel}: ${mCnt} đơn${mAmt > 0 ? ' · ' + mAmt.toLocaleString('vi-VN') + 'đ' : ''}`;
+          chip.addEventListener('click', () => {
+            if (mk !== selMonth) {
+              void loadAdminCtvStats(mk);
+            }
+          });
+          chipsWrap.appendChild(chip);
+        });
+
+        if (monthlyItems.length > 5) {
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'px-2 py-0.5 rounded-md border border-zinc-700 bg-zinc-900 text-[10px] font-bold text-amber-300 hover:bg-zinc-800';
+          toggleBtn.textContent = isExpanded ? 'Thu gọn' : `+${monthlyItems.length - 5} tháng khác`;
+          toggleBtn.addEventListener('click', () => {
+            if (expandedAdminUsers.has(uname)) {
+              expandedAdminUsers.delete(uname);
+            } else {
+              expandedAdminUsers.add(uname);
+            }
+            renderAdminCtvStats();
+          });
+          chipsWrap.appendChild(toggleBtn);
+        }
+
+        card.appendChild(chipsWrap);
+      }
+
+      listBox.appendChild(card);
+    });
+  }
+
+  async function loadAdminCtvStats(monthParam = '') {
+    const infoEl = $('admin-ctv-stats-count-info');
+    const refreshBtn = $('refresh-admin-stats-btn');
+    const monthSel = $('admin-stats-month-select');
+    const targetMonth = typeof monthParam === 'string' && /^\d{4}-\d{2}$/.test(monthParam.trim())
+      ? monthParam.trim()
+      : '';
+
+    infoEl.textContent = 'Đang tải thống kê đơn hàng CTV...';
+    refreshBtn.disabled = true;
+    try {
+      const url = targetMonth
+        ? `/api/account?action=admin_ctv_stats&month=${encodeURIComponent(targetMonth)}`
+        : '/api/account?action=admin_ctv_stats';
+      const data = await apiFetch(url);
+      adminStatsData = data;
+      const curMonth = data.currentMonth || toMonthKeyVN(Date.now());
+      const selMonth = data.selectedMonth || targetMonth || curMonth;
+      const selLabel = data.selectedMonthLabel || monthKeyToLabel(selMonth);
+      adminStatsMonth = selMonth;
+
+      const availSet = new Set(
+        Array.isArray(data.availableMonths)
+          ? data.availableMonths.filter((m) => /^\d{4}-\d{2}$/.test(String(m || '')))
+          : []
+      );
+      if (curMonth) availSet.add(curMonth);
+      if (selMonth) availSet.add(selMonth);
+      const sortedMonths = Array.from(availSet).sort((a, b) => b.localeCompare(a));
+
+      monthSel.textContent = '';
+      sortedMonths.forEach((ym) => {
+        const opt = document.createElement('option');
+        opt.value = ym;
+        opt.textContent = ym === curMonth
+          ? `Tháng ${monthKeyToLabel(ym)} (Tháng này)`
+          : `Tháng ${monthKeyToLabel(ym)}`;
+        monthSel.appendChild(opt);
+      });
+      monthSel.value = selMonth;
+
+      $('admin-stats-month-badge').textContent = `Tháng ${selLabel}`;
+
+      const accounts = Array.isArray(data.accounts) ? data.accounts : [];
+      const sum = data.summary || {};
+      const totalAccounts = Number(sum.totalAccounts ?? accounts.length);
+      const activeInMonth = Number(
+        sum.activeAccountsInMonth ?? accounts.filter((a) => Number(a?.monthCount || 0) > 0).length
+      );
+      const monthOrders = Number(
+        sum.monthOrders ?? accounts.reduce((accSum, a) => accSum + Number(a?.monthCount || 0), 0)
+      );
+      const monthAmountVnd = Number(
+        sum.monthAmountVnd ?? accounts.reduce((accSum, a) => accSum + Number(a?.monthAmountVnd || 0), 0)
+      );
+      const totalOrders = Number(
+        sum.totalOrders ?? accounts.reduce((accSum, a) => accSum + Number(a?.totalCount || 0), 0)
+      );
+      const totalAmountVnd = Number(
+        sum.totalAmountVnd ?? accounts.reduce((accSum, a) => accSum + Number(a?.totalAmountVnd || 0), 0)
+      );
+
+      $('admin-kpi-accounts').textContent = `${totalAccounts.toLocaleString('vi-VN')} CTV`;
+      $('admin-kpi-accounts-sub').textContent = `Có đơn tháng ${selLabel}: ${activeInMonth.toLocaleString('vi-VN')} CTV`;
+      $('admin-kpi-month-orders-label').textContent = `Đơn kích hoạt (${selLabel})`;
+      $('admin-kpi-month-orders').textContent = `${monthOrders.toLocaleString('vi-VN')} đơn`;
+      $('admin-kpi-month-amount').textContent = `${monthAmountVnd.toLocaleString('vi-VN')} đ`;
+      $('admin-kpi-total-orders').textContent = `${totalOrders.toLocaleString('vi-VN')} đơn`;
+      $('admin-kpi-total-orders-sub').textContent = `Tổng doanh số: ${totalAmountVnd.toLocaleString('vi-VN')} đ`;
+
+      renderAdminCtvStats();
+    } catch (err) {
+      infoEl.textContent = 'Lỗi tải thống kê CTV: ' + err.message;
+      if (!adminStatsData) {
+        $('admin-ctv-stats-list').textContent = 'Không thể tải thống kê đơn hàng CTV. Bấm "Làm mới" để thử lại.';
+      }
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  $('admin-stats-month-select').addEventListener('change', (e) => {
+    const m = e.target.value || '';
+    void loadAdminCtvStats(m);
+  });
+  $('admin-stats-filter-mode').addEventListener('change', renderAdminCtvStats);
+  $('admin-stats-search').addEventListener('input', renderAdminCtvStats);
+  $('refresh-admin-stats-btn').addEventListener('click', () => {
+    void loadAdminCtvStats($('admin-stats-month-select').value || adminStatsMonth);
+  });
 
   async function loadAdminRequests() {
     const box = $('admin-requests-list');
@@ -1007,8 +1720,16 @@
     if (registering || activateToken) return;
     if (!user) {
       currentProfile = null;
+      currentOrders = [];
+      currentOrderStats = null;
+      selectedOrdersMonth = null;
+      adminStatsData = null;
+      adminStatsMonth = '';
+      expandedAdminUsers.clear();
       lastKnownBalance = null;
       stopWalletPolling();
+      $('admin-ctv-stats-section').classList.add('hidden');
+      $('admin-requests-section').classList.add('hidden');
       portalView.classList.add('hidden');
       setupView.classList.add('hidden');
       authView.classList.remove('hidden');
