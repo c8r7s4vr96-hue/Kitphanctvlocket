@@ -4,6 +4,7 @@ const { jsonError, error } = require('../lib/shop-common');
 const locketCatalog = require('../lib/locket-catalog');
 const { fetchLocketCatalogPackages } = locketCatalog;
 const { resolveLocketUsername, checkLocketUid, createLocketOrder } = require('../lib/locket-provider');
+const { toMonthKeyVN, orderMonthKey, buildOrderStats } = require('../lib/monthly-orders');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -18,9 +19,16 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'GET' && action === 'orders') {
       const ctx = await identity(req);
-      const snap = await ctx.db.ref(`ctv_orders/${ctx.uid}`).limitToLast(50).once('value');
-      const orders = Object.values(snap.val() || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      return res.status(200).json({ ok: true, orders });
+      const snap = await ctx.db.ref(`ctv_orders/${ctx.uid}`).once('value');
+      const allOrders = Object.values(snap.val() || {}).filter((o) => o && typeof o === 'object');
+      const sorted = allOrders
+        .map((o) => {
+          const mk = orderMonthKey(o);
+          return mk ? { ...o, monthKey: mk } : { ...o };
+        })
+        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+      const orderStats = buildOrderStats(sorted);
+      return res.status(200).json({ ok: true, orders: sorted.slice(0, 200), orderStats });
     }
 
     if (req.method !== 'POST') {
@@ -56,7 +64,8 @@ module.exports = async function handler(req, res) {
       if (existingSnap.exists()) {
         const existing = existingSnap.val();
         if (existing.status === 'delivered') {
-          return res.status(200).json({ ok: true, ...existing, idempotent: true });
+          const mk = orderMonthKey(existing);
+          return res.status(200).json({ ok: true, ...existing, ...(mk ? { monthKey: mk } : {}), idempotent: true });
         }
         throw error(existing.error || 'Đơn hàng này đang được xử lý hoặc đã thất bại.', 409);
       }
@@ -112,6 +121,7 @@ module.exports = async function handler(req, res) {
         }));
         await ctx.db.ref(`users/${ctx.username}/balance`).transaction((cur) => Math.max(0, Number(cur || 0) - priceVnd));
 
+        const createdAt = Date.now();
         const orderRecord = {
           id: requestId,
           orderId: requestId,
@@ -120,7 +130,8 @@ module.exports = async function handler(req, res) {
           productName: pkg.name,
           price: priceVnd,
           status: 'delivered',
-          createdAt: Date.now(),
+          createdAt,
+          monthKey: toMonthKeyVN(createdAt),
           locket: {
             uid: exported.uid || null,
             username: exported.username || locketUsername,
