@@ -112,10 +112,13 @@
       </div>
       <p id="kp-lookup-msg" style="font-size:12px;margin:8px 0 0;color:#34d399;"></p>
       <div id="kp-lookup-box" style="display:none;margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid #27272a;background:#09090b;align-items:center;gap:12px;">
-        <img id="kp-lookup-ava" alt="" style="width:40px;height:40px;border-radius:999px;object-fit:cover;display:none;">
-        <div>
-          <div id="kp-lookup-uname" style="font-weight:800;font-size:14px;color:#fff;"></div>
-          <div id="kp-lookup-state" style="font-size:12px;color:#a1a1aa;"></div>
+        <div style="position:relative;width:44px;height:44px;flex-shrink:0;">
+          <img id="kp-lookup-ava" alt="Avatar Locket" style="width:44px;height:44px;border-radius:999px;object-fit:cover;border:1px solid #52525b;background:#18181b;display:none;">
+          <div id="kp-lookup-ava-fallback" aria-hidden="true" style="width:44px;height:44px;border-radius:999px;border:1px solid #3f3f46;background:#18181b;color:#e4e4e7;display:none;align-items:center;justify-content:center;font-weight:900;font-size:15px;text-transform:uppercase;user-select:none;"></div>
+        </div>
+        <div style="min-width:0;flex:1;">
+          <div id="kp-lookup-uname" style="font-weight:800;font-size:14px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+          <div id="kp-lookup-state" style="font-size:12px;color:#a1a1aa;margin-top:2px;"></div>
         </div>
       </div>
     </div>
@@ -124,6 +127,19 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#d4d4d8;">Bước 2 · Chọn gói Locket Gold</div>
         <button type="button" id="kp-reload-pkg" class="kp-btn kp-btn-dark" style="padding:6px 10px;font-size:10px;">Làm mới</button>
+      </div>
+      <div id="kp-step2-account" style="display:none;margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid #27272a;background:#09090b;align-items:center;gap:10px;">
+        <div style="position:relative;width:38px;height:38px;flex-shrink:0;">
+          <img id="kp-step2-ava" alt="Avatar Locket" style="width:38px;height:38px;border-radius:999px;object-fit:cover;border:1px solid #52525b;background:#18181b;display:none;">
+          <div id="kp-step2-ava-fallback" aria-hidden="true" style="width:38px;height:38px;border-radius:999px;border:1px solid #3f3f46;background:#18181b;color:#e4e4e7;display:none;align-items:center;justify-content:center;font-weight:900;font-size:13px;text-transform:uppercase;user-select:none;"></div>
+        </div>
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <span id="kp-step2-uname" style="font-weight:800;font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+            <span style="padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.3);color:#6ee7b7;font-size:10px;font-weight:700;">Đã xác minh</span>
+          </div>
+          <div id="kp-step2-state" style="font-size:11px;color:#a1a1aa;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        </div>
       </div>
       <p id="kp-pkg-msg" style="font-size:12px;color:#a1a1aa;margin:6px 0 0;"></p>
       <div id="kp-pkg-grid" class="kp-pkg-grid"></div>
@@ -502,21 +518,69 @@
   }
   $('kp-reload-pkg').addEventListener('click', loadPackages);
 
+  function syncKpAvatar(imgEl, fallbackEl, rawUrl, initial) {
+    if (fallbackEl) fallbackEl.textContent = initial;
+    if (!imgEl) return;
+    imgEl.onerror = null;
+    let safeUrl = null;
+    if (typeof rawUrl === 'string' && rawUrl.trim()) {
+      try {
+        const parsed = new URL(rawUrl.trim());
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') safeUrl = parsed.href;
+      } catch {}
+    }
+    if (safeUrl) {
+      imgEl.style.display = 'block';
+      if (fallbackEl) fallbackEl.style.display = 'none';
+      imgEl.onerror = () => {
+        imgEl.style.display = 'none';
+        imgEl.removeAttribute('src');
+        if (fallbackEl) fallbackEl.style.display = 'flex';
+      };
+      imgEl.src = safeUrl;
+    } else {
+      imgEl.removeAttribute('src');
+      imgEl.style.display = 'none';
+      if (fallbackEl) fallbackEl.style.display = 'flex';
+    }
+  }
+
+  function hideKpLookup() {
+    $('kp-lookup-box').style.display = 'none';
+    $('kp-step2-account').style.display = 'none';
+  }
+
+  $('kp-locket-user').addEventListener('input', () => {
+    hideKpLookup();
+    $('kp-lookup-msg').textContent = '';
+  });
+
   $('kp-locket-lookup-btn').addEventListener('click', async () => {
     const id = $('kp-locket-user').value.trim().replace(/^@/, '');
     if (!id) return ($('kp-lookup-msg').textContent = 'Vui lòng nhập username Locket.');
     if (!profile) return window.kpCtvOpenAuth('login');
     $('kp-lookup-msg').textContent = 'Đang kiểm tra tài khoản...';
+    hideKpLookup();
     try {
       const r = await api('/api/locket?action=lookup', { identifier: id });
       const d = r.data || {};
+      const cleanName = String(d.username || id).replace(/^@/, '');
+      const stateText = d.check?.active ? ('Trạng thái: Đang kích hoạt (' + (d.check.packageName || 'Gold') + ')') : 'Trạng thái: Chưa kích hoạt Locket Gold';
+      const initial = cleanName ? cleanName.charAt(0).toUpperCase() : '?';
+      const avatarRaw = d.avatarUrl || d.avatar || d.profile_picture_url || d.photoUrl || '';
+
       $('kp-lookup-msg').textContent = 'Đã xác minh tài khoản Locket thành công.';
-      $('kp-lookup-uname').textContent = '@' + (d.username || id);
-      $('kp-lookup-state').textContent = d.check?.active ? ('Trạng thái: Đang kích hoạt (' + (d.check.packageName || 'Gold') + ')') : 'Trạng thái: Chưa kích hoạt Locket Gold';
-      if (d.avatarUrl && /^https?:\/\//i.test(d.avatarUrl)) { $('kp-lookup-ava').src = d.avatarUrl; $('kp-lookup-ava').style.display = 'block'; }
-      else $('kp-lookup-ava').style.display = 'none';
+      $('kp-lookup-uname').textContent = '@' + cleanName;
+      $('kp-lookup-state').textContent = stateText;
+      syncKpAvatar($('kp-lookup-ava'), $('kp-lookup-ava-fallback'), avatarRaw, initial);
       $('kp-lookup-box').style.display = 'flex';
+
+      $('kp-step2-uname').textContent = '@' + cleanName;
+      $('kp-step2-state').textContent = stateText;
+      syncKpAvatar($('kp-step2-ava'), $('kp-step2-ava-fallback'), avatarRaw, initial);
+      $('kp-step2-account').style.display = 'flex';
     } catch (e) {
+      hideKpLookup();
       $('kp-lookup-msg').textContent = e.message;
     }
   });
