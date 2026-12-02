@@ -703,6 +703,113 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    if (action === 'admin_delete_ctv') {
+      const ctx = await identity(req, { adminOnly: true });
+      const targetUsername = String(req.body?.username || '').trim().toLowerCase();
+      const rawUid = clean(req.body?.uid, 128);
+      if (!USERNAME.test(targetUsername)) {
+        throw error('Username CTV không hợp lệ.', 422);
+      }
+
+      const adminUsername = configuredAdminUsername();
+      if (targetUsername === adminUsername) {
+        throw error('Không thể xóa tài khoản Admin chính.', 403);
+      }
+
+      const [userSnap, authUidSnap, reqsSnap, tokensSnap] = await Promise.all([
+        ctx.db.ref(`users/${targetUsername}`).once('value'),
+        ctx.db.ref(`auth_username_uids/${targetUsername}`).once('value'),
+        ctx.db.ref('ctv_registration_requests').once('value'),
+        ctx.db.ref('ctv_activation_tokens').once('value'),
+      ]);
+
+      const userRec = userSnap.val();
+      if (userRec?.role === 'Administrator') {
+        throw error('Không thể xóa tài khoản Administrator.', 403);
+      }
+
+      const mappedUid = typeof authUidSnap.val() === 'string'
+        ? authUidSnap.val().trim()
+        : (typeof authUidSnap.val()?.uid === 'string' ? authUidSnap.val().uid.trim() : '');
+      const recUid = typeof userRec?.authUid === 'string' ? userRec.authUid.trim() : '';
+      let targetUid = recUid || mappedUid || rawUid || '';
+
+      if (!targetUid && userRec?.email && EMAIL.test(String(userRec.email).trim().toLowerCase())) {
+        try {
+          const authUser = await ctx.sdk.auth().getUserByEmail(String(userRec.email).trim().toLowerCase());
+          if (authUser?.uid) targetUid = authUser.uid;
+        } catch (err) {
+          if (err?.code !== 'auth/user-not-found') throw err;
+        }
+      }
+
+      if (targetUid && (targetUid === ctx.uid || targetUid === String(process.env.MAIN_ADMIN_GOOGLE_UID || '').trim())) {
+        throw error('Không thể xóa tài khoản Admin chính.', 403);
+      }
+
+      const matchingReqKeys = [];
+      for (const [reqKey, r] of Object.entries(reqsSnap.val() || {})) {
+        if (r && String(r.username || '').trim().toLowerCase() === targetUsername) {
+          matchingReqKeys.push(reqKey);
+        }
+      }
+
+      const matchingTokenKeys = [];
+      for (const [tokKey, t] of Object.entries(tokensSnap.val() || {})) {
+        if (t && String(t.username || '').trim().toLowerCase() === targetUsername) {
+          matchingTokenKeys.push(tokKey);
+        }
+      }
+
+      let hasUidData = false;
+      if (targetUid) {
+        const [walletSnap, bindingSnap, ordersSnap] = await Promise.all([
+          ctx.db.ref(`live_deposits_v1/accounts/${targetUid}`).once('value'),
+          ctx.db.ref(`auth_bindings/${targetUid}`).once('value'),
+          ctx.db.ref(`ctv_orders/${targetUid}`).once('value'),
+        ]);
+        hasUidData = walletSnap.exists() || bindingSnap.exists() || ordersSnap.exists();
+      }
+
+      if (!userSnap.exists() && !authUidSnap.exists() && !hasUidData && matchingReqKeys.length === 0) {
+        throw error('Không tìm thấy tài khoản CTV để xóa.', 404);
+      }
+
+      if (targetUid) {
+        try {
+          await ctx.sdk.auth().deleteUser(targetUid);
+        } catch (err) {
+          if (err?.code !== 'auth/user-not-found') throw err;
+        }
+      }
+
+      const updates = {
+        [`users/${targetUsername}`]: null,
+        [`auth_username_uids/${targetUsername}`]: null,
+      };
+      if (targetUid) {
+        updates[`auth_bindings/${targetUid}`] = null;
+        updates[`live_deposits_v1/accounts/${targetUid}`] = null;
+        updates[`ctv_orders/${targetUid}`] = null;
+        updates[`ctv_deposits/${targetUid}`] = null;
+        updates[`account_migration_requests/${targetUid}`] = null;
+      }
+      for (const reqKey of matchingReqKeys) {
+        updates[`ctv_registration_requests/${reqKey}`] = null;
+      }
+      for (const tokKey of matchingTokenKeys) {
+        updates[`ctv_activation_tokens/${tokKey}`] = null;
+      }
+
+      await ctx.db.ref().update(updates);
+
+      return res.status(200).json({
+        ok: true,
+        deletedUsername: targetUsername,
+        deletedUid: targetUid || null,
+      });
+    }
+
     const ctx = await identity(req);
     if (action === 'profile') {
       const name = clean(req.body?.fullname, 90);
