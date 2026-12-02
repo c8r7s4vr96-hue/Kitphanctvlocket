@@ -30,17 +30,36 @@ async function buildAdminCtvStats(db, rawMonthQuery, nowMs = Date.now()) {
   const selectedMonth = isValidMonthKey(rawMonth) ? rawMonth : currentMonth;
   const selectedMonthLabel = toMonthLabel(selectedMonth);
 
-  const [usersSnap, authMapSnap, walletsSnap, ctvOrdersSnap] = await Promise.all([
+  const [usersSnap, authMapSnap, walletsSnap, ctvOrdersSnap, ctvReqsSnap, ctvDepositsSnap] = await Promise.all([
     db.ref('users').once('value'),
     db.ref('auth_username_uids').once('value'),
     db.ref('live_deposits_v1/accounts').once('value'),
     db.ref('ctv_orders').once('value'),
+    db.ref('ctv_registration_requests').once('value'),
+    db.ref('ctv_deposits').once('value'),
   ]);
 
   const usersVal = usersSnap.val() || {};
   const authMapVal = authMapSnap.val() || {};
   const walletsVal = walletsSnap.val() || {};
   const ctvOrdersVal = ctvOrdersSnap.val() || {};
+  const ctvReqsVal = ctvReqsSnap.val() || {};
+  const ctvDepositsVal = ctvDepositsSnap.val() || {};
+
+  const activatedCtvUsernames = new Set();
+  for (const r of Object.values(ctvReqsVal)) {
+    if (r && r.status === 'activated') {
+      const u = String(r.username || '').trim().toLowerCase();
+      if (u) activatedCtvUsernames.add(u);
+    }
+  }
+
+  const ctvDepositUids = new Set();
+  for (const [rawUid, group] of Object.entries(ctvDepositsVal)) {
+    if (group && typeof group === 'object' && Object.keys(group).length > 0) {
+      ctvDepositUids.add(String(rawUid || '').trim());
+    }
+  }
 
   const uidToUsername = new Map();
   const usernameToUid = new Map();
@@ -132,6 +151,13 @@ async function buildAdminCtvStats(db, rawMonthQuery, nowMs = Date.now()) {
     const accOrders = ordersByUsername.get(username) || [];
     const isAdminAcc = username === adminUsername || userRec?.role === 'Administrator';
     if (isAdminAcc && accOrders.length === 0) continue;
+
+    const isCtvAccount =
+      userRec?.role === 'Cộng Tác Viên' ||
+      accOrders.length > 0 ||
+      (uid && ctvDepositUids.has(uid)) ||
+      activatedCtvUsernames.has(username);
+    if (!isAdminAcc && !isCtvAccount) continue;
 
     const stats = buildOrderStats(accOrders, nowMs);
     for (const m of stats.monthly) {
@@ -728,6 +754,15 @@ module.exports = async function handler(req, res) {
         throw error('Không thể xóa tài khoản Administrator.', 403);
       }
 
+      const matchingReqKeys = [];
+      let isActivatedCtvReq = false;
+      for (const [reqKey, r] of Object.entries(reqsSnap.val() || {})) {
+        if (r && String(r.username || '').trim().toLowerCase() === targetUsername) {
+          matchingReqKeys.push(reqKey);
+          if (r.status === 'activated') isActivatedCtvReq = true;
+        }
+      }
+
       const mappedUid = typeof authUidSnap.val() === 'string'
         ? authUidSnap.val().trim()
         : (typeof authUidSnap.val()?.uid === 'string' ? authUidSnap.val().uid.trim() : '');
@@ -747,13 +782,6 @@ module.exports = async function handler(req, res) {
         throw error('Không thể xóa tài khoản Admin chính.', 403);
       }
 
-      const matchingReqKeys = [];
-      for (const [reqKey, r] of Object.entries(reqsSnap.val() || {})) {
-        if (r && String(r.username || '').trim().toLowerCase() === targetUsername) {
-          matchingReqKeys.push(reqKey);
-        }
-      }
-
       const matchingTokenKeys = [];
       for (const [tokKey, t] of Object.entries(tokensSnap.val() || {})) {
         if (t && String(t.username || '').trim().toLowerCase() === targetUsername) {
@@ -762,13 +790,20 @@ module.exports = async function handler(req, res) {
       }
 
       let hasUidData = false;
+      let hasCtvActivity = false;
       if (targetUid) {
-        const [walletSnap, bindingSnap, ordersSnap] = await Promise.all([
+        const [walletSnap, bindingSnap, ordersSnap, depositsSnap] = await Promise.all([
           ctx.db.ref(`live_deposits_v1/accounts/${targetUid}`).once('value'),
           ctx.db.ref(`auth_bindings/${targetUid}`).once('value'),
           ctx.db.ref(`ctv_orders/${targetUid}`).once('value'),
+          ctx.db.ref(`ctv_deposits/${targetUid}`).once('value'),
         ]);
-        hasUidData = walletSnap.exists() || bindingSnap.exists() || ordersSnap.exists();
+        hasUidData = walletSnap.exists() || bindingSnap.exists() || ordersSnap.exists() || depositsSnap.exists();
+        hasCtvActivity = ordersSnap.exists() || depositsSnap.exists();
+      }
+
+      if (userRec && userRec.role && userRec.role !== 'Cộng Tác Viên' && !isActivatedCtvReq && !hasCtvActivity) {
+        throw error('Tài khoản này thuộc hệ thống kitphanmmo (Thành viên), không phải tài khoản CTV.', 403);
       }
 
       if (!userSnap.exists() && !authUidSnap.exists() && !hasUidData && matchingReqKeys.length === 0) {
