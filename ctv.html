@@ -239,12 +239,9 @@
             <button id="lookup-btn" type="button" class="px-5 py-3 sm:py-2.5 rounded-xl bg-white text-black text-xs font-extrabold uppercase tracking-wider hover:bg-zinc-200 transition">Kiểm tra</button>
           </div>
           <p id="lookup-status" class="text-xs text-zinc-400"></p>
-          <div id="lookup-card" hidden style="display:none" class="hidden p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 items-center gap-3">
-            <div class="relative w-11 h-11 shrink-0">
-              <img id="lookup-avatar" alt="Avatar Locket" class="w-11 h-11 rounded-full object-cover border border-zinc-600 bg-zinc-900 hidden" hidden>
-              <div id="lookup-avatar-fallback" aria-hidden="true" class="w-11 h-11 rounded-full border border-zinc-700 bg-zinc-900 text-zinc-200 hidden items-center justify-center text-sm font-black uppercase select-none"></div>
-            </div>
-            <div class="min-w-0 flex-1 text-xs space-y-0.5">
+          <div id="lookup-card" class="hidden p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center gap-3">
+            <img id="lookup-avatar" alt="Avatar" class="w-10 h-10 rounded-full object-cover border border-zinc-700 hidden">
+            <div class="min-w-0 flex-1 text-xs">
               <div id="lookup-name" class="font-bold text-white truncate"></div>
               <div id="lookup-info" class="text-zinc-400 truncate"></div>
             </div>
@@ -256,19 +253,6 @@
           <div class="flex items-center justify-between">
             <label class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">2. Chọn gói Locket Gold CTV</label>
             <button id="reload-pkgs-btn" type="button" class="text-xs text-amber-400 hover:underline">Làm mới gói</button>
-          </div>
-          <div id="step2-account-card" hidden style="display:none" class="hidden p-3 rounded-xl bg-zinc-950/80 border border-zinc-800 items-center gap-3">
-            <div class="relative w-10 h-10 shrink-0">
-              <img id="step2-avatar" alt="Avatar Locket" class="w-10 h-10 rounded-full object-cover border border-zinc-600 bg-zinc-900 hidden" hidden>
-              <div id="step2-avatar-fallback" aria-hidden="true" class="w-10 h-10 rounded-full border border-zinc-700 bg-zinc-900 text-zinc-200 hidden items-center justify-center text-xs font-black uppercase select-none"></div>
-            </div>
-            <div class="min-w-0 flex-1 text-xs">
-              <div class="flex flex-wrap items-center gap-2">
-                <span id="step2-name" class="font-bold text-white truncate"></span>
-                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">Đã xác minh</span>
-              </div>
-              <div id="step2-info" class="text-[11px] text-zinc-400 truncate mt-0.5"></div>
-            </div>
           </div>
           <div id="packages-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
           <p id="packages-status" class="text-xs text-zinc-400"></p>
@@ -354,7 +338,7 @@
             </h3>
             <span id="admin-stats-month-badge" class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[11px] font-extrabold text-amber-300">--/----</span>
           </div>
-          <p class="text-xs text-zinc-400">Theo dõi số đơn kích hoạt và doanh số từng tháng của toàn bộ tài khoản CTV (múi giờ Việt Nam).</p>
+          <p class="text-xs text-zinc-400">Theo dõi số đơn kích hoạt, doanh số từng tháng và quản lý xóa tài khoản CTV (múi giờ Việt Nam).</p>
         </div>
 
         <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
@@ -452,6 +436,31 @@
         <h3 class="text-sm font-black text-white uppercase tracking-wider">Lịch sử nạp tiền SePay</h3>
         <div id="deposits-list" class="space-y-2 max-h-96 overflow-y-auto text-xs text-zinc-300"></div>
       </section>
+    </div>
+  </div>
+
+  <!-- ADMIN DELETE CTV CONFIRM MODAL -->
+  <div id="admin-delete-ctv-modal" role="dialog" aria-modal="true" aria-labelledby="delete-ctv-modal-title" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="glass-card w-full max-w-md rounded-2xl p-5 sm:p-6 space-y-4 border border-red-500/40">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 shrink-0 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center text-base">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div class="min-w-0 space-y-1">
+          <h3 id="delete-ctv-modal-title" class="text-base font-black text-white">Xác nhận xóa tài khoản CTV</h3>
+          <p class="text-xs text-zinc-400">Hành động này sẽ xóa vĩnh viễn tài khoản đăng nhập, ví, lịch sử đơn hàng và lịch sử nạp tiền của CTV này. Không thể hoàn tác.</p>
+        </div>
+      </div>
+
+      <div id="delete-ctv-modal-summary" class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-xs space-y-1 text-zinc-300"></div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="delete-ctv-cancel-btn" type="button" class="px-4 py-2 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-200 transition">Hủy</button>
+        <button id="delete-ctv-confirm-btn" type="button" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-60 text-xs font-black text-white transition inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>Xóa vĩnh viễn</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1147,77 +1156,25 @@
 
   $('reload-pkgs-btn').addEventListener('click', loadPackages);
 
-  function setLocketElVisible(el, visible, displayMode) {
-    if (!el) return;
-    el.hidden = !visible;
-    el.classList.toggle('hidden', !visible);
-    if (displayMode === 'flex') el.classList.toggle('flex', visible);
-    el.style.display = visible ? (displayMode || '') : 'none';
-  }
-
-  function syncLocketAvatar(imgEl, fallbackEl, rawUrl, initial) {
-    if (fallbackEl) fallbackEl.textContent = initial;
-    if (!imgEl) return;
-    imgEl.onerror = null;
-    let safeUrl = null;
-    if (typeof rawUrl === 'string' && rawUrl.trim()) {
-      try {
-        const parsed = new URL(rawUrl.trim());
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') safeUrl = parsed.href;
-      } catch {}
-    }
-    if (safeUrl) {
-      setLocketElVisible(imgEl, true, 'block');
-      setLocketElVisible(fallbackEl, false, 'flex');
-      imgEl.onerror = () => {
-        setLocketElVisible(imgEl, false, 'block');
-        imgEl.removeAttribute('src');
-        setLocketElVisible(fallbackEl, true, 'flex');
-      };
-      imgEl.src = safeUrl;
-    } else {
-      imgEl.removeAttribute('src');
-      setLocketElVisible(imgEl, false, 'block');
-      setLocketElVisible(fallbackEl, true, 'flex');
-    }
-  }
-
-  function hideLookupCards() {
-    setLocketElVisible($('lookup-card'), false, 'flex');
-    setLocketElVisible($('step2-account-card'), false, 'flex');
-  }
-
-  $('locket-user-input').addEventListener('input', () => {
-    hideLookupCards();
-    $('lookup-status').textContent = '';
-  });
-
   $('lookup-btn').addEventListener('click', async () => {
     const id = $('locket-user-input').value.trim().replace(/^@/, '');
     if (!id) return toast('Nhập username Locket trước.', 'error');
     $('lookup-status').textContent = 'Đang tra cứu tài khoản Locket...';
-    hideLookupCards();
+    $('lookup-card').classList.add('hidden');
     try {
       const res = await apiFetch('/api/locket?action=lookup', { identifier: id });
       const d = res.data || {};
-      const cleanName = String(d.username || id).replace(/^@/, '');
-      const statusText = d.check?.active ? `Đang kích hoạt (${d.check.packageName || 'Gold'})` : 'Sẵn sàng nâng cấp Locket Gold';
-      const initial = cleanName ? cleanName.charAt(0).toUpperCase() : '?';
-      const avatarRaw = d.avatarUrl || d.avatar || d.profile_picture_url || d.photoUrl || '';
-
-      $('lookup-name').textContent = '@' + cleanName;
-      $('lookup-info').textContent = statusText;
-      syncLocketAvatar($('lookup-avatar'), $('lookup-avatar-fallback'), avatarRaw, initial);
-      setLocketElVisible($('lookup-card'), true, 'flex');
-
-      $('step2-name').textContent = '@' + cleanName;
-      $('step2-info').textContent = statusText;
-      syncLocketAvatar($('step2-avatar'), $('step2-avatar-fallback'), avatarRaw, initial);
-      setLocketElVisible($('step2-account-card'), true, 'flex');
-
+      $('lookup-name').textContent = '@' + (d.username || id);
+      $('lookup-info').textContent = d.check?.active ? `Đang kích hoạt (${d.check.packageName || 'Gold'})` : 'Sẵn sàng nâng cấp Locket Gold';
+      if (d.avatarUrl && /^https?:\/\//i.test(d.avatarUrl)) {
+        $('lookup-avatar').src = d.avatarUrl;
+        $('lookup-avatar').classList.remove('hidden');
+      } else {
+        $('lookup-avatar').classList.add('hidden');
+      }
+      $('lookup-card').classList.remove('hidden');
       $('lookup-status').textContent = '';
     } catch (err) {
-      hideLookupCards();
       $('lookup-status').textContent = err.message;
     }
   });
@@ -1458,6 +1415,21 @@
       walletBadge.textContent = `Số dư ví: ${balanceVnd.toLocaleString('vi-VN')}đ`;
 
       statsRow.append(monthOrderBadge, monthRevBadge, totalOrderBadge, walletBadge);
+
+      const isAdminAccount = a.role === 'Administrator' || a.isMainAdmin;
+      if (!isAdminAccount && a.username) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'px-2.5 py-1.5 rounded-lg border border-red-500/40 bg-red-950/40 hover:bg-red-900/60 text-[11px] font-bold text-red-300 transition inline-flex items-center gap-1';
+        const delIcon = document.createElement('i');
+        delIcon.className = 'fa-solid fa-trash-can';
+        const delLabel = document.createElement('span');
+        delLabel.textContent = 'Xóa tài khoản';
+        delBtn.append(delIcon, delLabel);
+        delBtn.addEventListener('click', () => openDeleteCtvModal(a));
+        statsRow.appendChild(delBtn);
+      }
+
       mainRow.append(identityBox, statsRow);
       card.appendChild(mainRow);
 
@@ -1522,6 +1494,89 @@
       listBox.appendChild(card);
     });
   }
+
+  let pendingDeleteCtv = null;
+  let deletingCtv = false;
+
+  function closeDeleteCtvModal() {
+    if (deletingCtv) return;
+    pendingDeleteCtv = null;
+    const modal = $('admin-delete-ctv-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  }
+
+  function openDeleteCtvModal(account) {
+    if (!account || !account.username) return;
+    pendingDeleteCtv = account;
+    const modal = $('admin-delete-ctv-modal');
+    const summary = $('delete-ctv-modal-summary');
+    const confirmBtn = $('delete-ctv-confirm-btn');
+    if (!modal || !summary || !confirmBtn) return;
+
+    const balanceVnd = Number(account.balanceVnd ?? account.balance ?? 0);
+    const totalCount = Number(account.totalCount || 0);
+    summary.textContent = '';
+
+    const line1 = document.createElement('div');
+    line1.className = 'font-bold text-white';
+    line1.textContent = `@${account.username}${account.fullname && account.fullname !== account.username ? ' · ' + account.fullname : ''}`;
+
+    const line2 = document.createElement('div');
+    line2.className = 'text-zinc-400 break-all';
+    line2.textContent = `Email: ${account.email || '—'} · Zalo: ${account.zalo || '—'}`;
+
+    const line3 = document.createElement('div');
+    line3.className = balanceVnd > 0 ? 'font-bold text-amber-300' : 'text-zinc-400';
+    line3.textContent = `Số dư ví hiện tại: ${balanceVnd.toLocaleString('vi-VN')}đ · Tổng đơn: ${totalCount.toLocaleString('vi-VN')} đơn`;
+
+    summary.append(line1, line2, line3);
+    confirmBtn.disabled = false;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  $('delete-ctv-cancel-btn')?.addEventListener('click', closeDeleteCtvModal);
+  $('admin-delete-ctv-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('admin-delete-ctv-modal')) closeDeleteCtvModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && pendingDeleteCtv) closeDeleteCtvModal();
+  });
+
+  $('delete-ctv-confirm-btn')?.addEventListener('click', async () => {
+    if (!pendingDeleteCtv || deletingCtv) return;
+    const target = pendingDeleteCtv;
+    const confirmBtn = $('delete-ctv-confirm-btn');
+    const cancelBtn = $('delete-ctv-cancel-btn');
+    deletingCtv = true;
+    confirmBtn.disabled = true;
+    if (cancelBtn) cancelBtn.disabled = true;
+    const labelSpan = confirmBtn.querySelector('span');
+    if (labelSpan) labelSpan.textContent = 'Đang xóa...';
+
+    try {
+      await apiFetch('/api/account', {
+        action: 'admin_delete_ctv',
+        username: target.username,
+        uid: target.uid || '',
+      });
+      toast(`Đã xóa tài khoản CTV @${target.username}.`, 'success');
+      deletingCtv = false;
+      closeDeleteCtvModal();
+      void loadAdminCtvStats(adminStatsMonth);
+      void loadAdminRequests();
+    } catch (err) {
+      toast(err.message || 'Không thể xóa tài khoản CTV.', 'error');
+    } finally {
+      deletingCtv = false;
+      confirmBtn.disabled = false;
+      if (cancelBtn) cancelBtn.disabled = false;
+      if (labelSpan) labelSpan.textContent = 'Xóa vĩnh viễn';
+    }
+  });
 
   async function loadAdminCtvStats(monthParam = '') {
     const infoEl = $('admin-ctv-stats-count-info');
